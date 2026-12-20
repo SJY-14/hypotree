@@ -4,40 +4,48 @@
 
 <p align="center">
   <b>An agent skill for solving hard engineering problems together with an AI peer engineer.</b><br>
-  Frame the problem, split it into hypotheses, give each piece its own folder, rank the work,<br>
-  plan it as a branching tree, and watch progress in a live <code>TREE.html</code>.
+  Agree on how you'll prove the problem is solved, split it into folders, triage what matters,<br>
+  plan it as a branching tree, finish it with verified facts, and watch progress in a live <code>TREE.html</code>.
 </p>
 
 ---
 
 ## Why
 
-Hard problems don't fail on effort. They fail on structure: the wrong split, the riskiest assumption tested last, a "complete" result that is physically wrong, or a plan nobody can see.
+Hard problems usually fail for one of these reasons:
+- the problem was split the wrong way;
+- the riskiest assumption was tested last;
+- a confident "fact" turned out to be made up;
+- a "complete" result was physically wrong;
+- nobody wrote down how "done" would be proven.
+
+None of these is a lack of effort.
 
 hypotree gives an AI agent a fixed way to work **with** you, the way a good colleague would:
 
-- **Proposes, doesn't just ask.** It drafts 2–3 ways to split the problem, recommends one, and lets you push back.
-- **Hypotheses first.** Uncertain claims become falsifiable cards: claim, test, pass/fail criteria, and **what happens next if true or false**.
-- **One folder per subproblem.** Each one has a self-contained `BRIEF.md`, so you can hand it straight to a subagent.
-- **Prioritized together.** Work is ranked by value, uncertainty, cost, and blocking. The riskiest assumption goes first.
-- **The plan is a tree.** Hypothesis and decision nodes branch on true / false / option. Branches not taken stay visible as pruned.
-- **Live progress view.** `TREE.html` is a single offline file that shows status, verdicts, evidence links, and what can start right now.
-- **Honest numbers.** Every value is tagged measured / cited / user-set / estimate. Unknowns stay `unconfirmed`; they are never guessed.
+- **Checklist before solving.** Acceptance criteria are written and locked up front. Each one says how it will be verified and what evidence it needs. The problem isn't "solved" until each item passes, checked by someone other than whoever did the work.
+- **Proposes, doesn't just ask.** The agent drafts 2–3 ways to split the problem, recommends one, and lets you push back.
+- **One folder per subproblem.** Each folder has a self-contained `BRIEF.md`, so it can go straight to a subagent.
+- **Triage like an engineer.** Every piece is marked `now`, `later`, or `skip`. Each skip states the risk you accept.
+- **A plan shaped like a tree.** Most nodes are plain tasks that get finished. Where something is genuinely unknown, a hypothesis or decision node branches on true / false / option. Branches that aren't taken stay visible.
+- **Anti-hallucination.** Every fact carries a tag: measured, cited (source opened and quoted), user-set, model knowledge (unverified), or estimate. Only measured and cited facts count as evidence. Key numbers are recomputed. Important results are falsified independently.
+- **Live progress view.** `TREE.html` is a single offline file that shows status, verdicts, evidence links, the checklist, and what can start right now.
 
 ## How it works
 
 ```
-frame → decompose → folderize → prioritize → plan tree → execute & track → close
-         ↑______________ revise whenever a result surprises you ______________|
+frame + acceptance checklist → decompose → triage → plan tree → execute → verify → close
+                    ↑_________ re-plan when a result contradicts the plan _________|
 ```
 
-Each phase ends at a gate: you agree before the agent moves on.
+Planning (frame → plan tree) and the final verification are gated: you agree before the agent moves on. Execution runs on its own, and stops only when a result contradicts the plan, a decision is needed, or the budget runs out.
 
 ```
 my-problem/
-├── PROBLEM.md      goal, success criteria, constraints, unknowns, priority table
-├── tree.json       the plan (single source of truth)
+├── PROBLEM.md      goal, constraints, sourced facts, unknowns, triage
+├── tree.json       the plan + acceptance checklist (single source of truth)
 ├── TREE.html       generated progress view (open in any browser)
+├── CHECKLIST.md    generated acceptance checklist with evidence
 ├── LOG.md          decisions, disagreements, surprises
 └── problems/
     ├── P01-bed-adhesion/   BRIEF.md · NOTES.md · results/
@@ -62,10 +70,11 @@ The helper script needs only Python 3.8+ and no other packages:
 ```bash
 python3 scripts/hypotree.py init  ./my-problem --title "Brackets crack at the boss"
 python3 scripts/hypotree.py add   ./my-problem --id P01 --slug layer-adhesion \
-        --title "Cracks start at a layer line" --kind hypothesis
-python3 scripts/hypotree.py validate ./my-problem   # schema, branches, verdicts, missing briefs
-python3 scripts/hypotree.py ready    ./my-problem   # what can start now (in parallel)
-python3 scripts/hypotree.py render   ./my-problem   # writes TREE.html
+        --title "Cracks start at a layer line" --kind hypothesis --triage now --covers A1
+python3 scripts/hypotree.py validate ./my-problem   # tree, branches, verdicts, checklist coverage, closing rules
+python3 scripts/hypotree.py ready    ./my-problem   # what can start now (in parallel), "now" first
+python3 scripts/hypotree.py status   ./my-problem   # progress + open checklist items
+python3 scripts/hypotree.py render   ./my-problem   # writes TREE.html and CHECKLIST.md
 ```
 
 ## What's inside
@@ -73,7 +82,8 @@ python3 scripts/hypotree.py render   ./my-problem   # writes TREE.html
 | Path | Purpose |
 |---|---|
 | `SKILL.md` | The workflow the agent follows |
-| `references/tree-schema.md` | `tree.json` fields and validation rules |
+| `references/tree-schema.md` | `tree.json` fields, acceptance items, and validation rules |
+| `references/verification.md` | Acceptance checklist, reference checks, calculation checks, independent falsification |
 | `references/hypotheses.md` | Writing hypotheses that can fail |
 | `references/peer-protocol.md` | How to propose, disagree, and report as a peer |
 | `references/delegation.md` | Briefs, parallel subagents, verifying results |
@@ -84,11 +94,13 @@ python3 scripts/hypotree.py render   ./my-problem   # writes TREE.html
 ## Principles
 
 1. **The user owns the decisions; the agent makes them well posed.**
-2. **Test the riskiest assumption first, with the cheapest discriminating test.**
-3. **Fix the pass/fail criteria before you see the data.**
-4. **"Complete" is not "correct."** Check results against real ratings, units, and limits.
-5. **Don't certify your own work.** Have important results falsified independently.
-6. **Never fill an unknown with a plausible value.**
+2. **Decide how "done" will be proven before you start.** Lock the checklist.
+3. **Finish things.** Use hypotheses only where the answer changes what you do next. Everything else is a task to complete.
+4. **Do the riskiest work first. Skip what doesn't matter, and say what risk you accept.**
+5. **Fix pass/fail criteria before you see the data.**
+6. **Open the source.** Recalled facts are unverified until they are checked. Never fill an unknown with a plausible value.
+7. **"Complete" is not "correct."** Check results against real ratings, units, and limits.
+8. **Don't certify your own work.** Important results get falsified independently.
 
 ## License
 

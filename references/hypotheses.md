@@ -1,5 +1,7 @@
 # Writing hypotheses that can fail
 
+Use a hypothesis node only when two things are both true: a claim might be false, and the answer changes what you do next. When the work is clear, make it a `task` and get it done. A plan full of hypotheses and empty of finished tasks does not solve anything.
+
 A hypothesis node is useful only if a result could prove it wrong, and only if each outcome changes what you do next.
 
 ## The card

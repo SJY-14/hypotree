@@ -2,7 +2,8 @@
 """hypotree workspace tool. Uses only the Python standard library (3.8+).
 
   hypotree.py init     <dir> --title "Problem" [--goal "Success in one line"]
-  hypotree.py add      <dir> --id P01 --slug short-name --title "..." [--kind hypothesis] [--parent G] [--branch true]
+  hypotree.py add      <dir> --id P01 --slug short-name --title "..." [--kind task] [--parent G] [--branch true]
+                       [--triage now] [--covers A1,A2]
   hypotree.py validate <dir>
   hypotree.py ready    <dir>
   hypotree.py render   <dir> [--out TREE.html]
@@ -20,8 +21,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 TEMPLATES = os.path.join(SKILL, "templates")
 
-KINDS = {"goal", "question", "hypothesis", "design", "build", "measure", "decision", "milestone"}
-STATUSES = {"todo", "ready", "doing", "done", "blocked", "pruned"}
+KINDS = {"goal", "task", "question", "hypothesis", "design", "build", "measure", "decision", "milestone"}
+STATUSES = {"todo", "ready", "doing", "done", "blocked", "pruned", "skipped"}
+TRIAGE = {"now", "later", "skip"}
+ACC_STATUSES = {"open", "pass", "fail", "waived"}
+CLOSED = {"pruned", "skipped"}
 HYP_BRANCHES = {"true", "false", "inconclusive"}
 BRANCHING = {"hypothesis", "decision"}
 
@@ -78,6 +82,7 @@ def cmd_init(a):
     write_new(os.path.join(ws, "LOG.md"), fill("LOG.md", TITLE=a.title, DATE=today))
     if not os.path.exists(tree_path(ws)):
         tree = {"schema": "hypotree/1", "title": a.title, "goal": goal, "updated": now(),
+                "acceptance": [],
                 "nodes": [{"id": "G", "title": goal[:60], "kind": "goal", "status": "doing"}]}
         save(ws, tree)
         print(f"  create {tree_path(ws)}")
@@ -93,7 +98,7 @@ def cmd_add(a):
     folder = f"problems/{a.id}-{a.slug}"
     brief = "BRIEF_hypothesis.md" if a.kind == "hypothesis" else "BRIEF.md"
     write_new(os.path.join(ws, folder, "BRIEF.md"),
-              fill(brief, ID=a.id, TITLE=a.title, KIND=a.kind, FOLDER=folder))
+              fill(brief, ID=a.id, TITLE=a.title, KIND=a.kind, FOLDER=folder, COVERS=a.covers or "TBD"))
     write_new(os.path.join(ws, folder, "NOTES.md"), f"# {a.id} notes\n")
     os.makedirs(os.path.join(ws, folder, "results"), exist_ok=True)
     keep = os.path.join(ws, folder, "results", ".gitkeep")
@@ -111,6 +116,10 @@ def cmd_add(a):
         node["branch"] = a.branch
     if a.owner:
         node["owner"] = a.owner
+    if a.triage:
+        node["triage"] = a.triage
+    if a.covers:
+        node["covers"] = [c.strip() for c in a.covers.split(",") if c.strip()]
     if a.kind == "hypothesis":
         node.update(claim="", test="", pass_="", fail="")
         node["pass"] = node.pop("pass_")
@@ -176,7 +185,7 @@ def check(tree, ws=None):
                 W.append(f"{i}: done but no result.summary")
         if k in BRANCHING and r.get("verdict"):
             for c in nodes:
-                if c.get("parent") == i and c.get("branch") != r["verdict"] and c.get("status") != "pruned":
+                if c.get("parent") == i and c.get("branch") != r["verdict"] and c.get("status") not in CLOSED:
                     W.append(f"{c['id']}: branch {c.get('branch')!r} not taken (verdict {r['verdict']!r}) "
                              f"but status is {c.get('status')!r}; prune it or explain in note")
         if ws and n.get("problem"):
@@ -185,6 +194,51 @@ def check(tree, ws=None):
         for ev in r.get("evidence", []) if ws else []:
             if not re.match(r"^[a-z]+://", ev) and not os.path.exists(os.path.join(ws, ev)):
                 W.append(f"{i}: evidence not found: {ev}")
+    # triage / skipped / covers
+    acc = tree.get("acceptance", [])
+    acc_ids = set()
+    for i, n in by.items():
+        t = n.get("triage")
+        if t is not None and t not in TRIAGE:
+            E.append(f"{i}: triage '{t}' not in {sorted(TRIAGE)}")
+        if (t == "skip" or n.get("status") == "skipped") and not n.get("note"):
+            W.append(f"{i}: skipped without a note (write the reason and the risk accepted)")
+    # acceptance checklist
+    for k, c in enumerate(acc):
+        cid = c.get("id") or f"#{k + 1}"
+        if cid in acc_ids:
+            E.append(f"acceptance {cid}: duplicate id")
+        acc_ids.add(cid)
+        if not str(c.get("criterion", "")).strip():
+            E.append(f"acceptance {cid}: missing criterion")
+        if not str(c.get("verify", "")).strip():
+            E.append(f"acceptance {cid}: missing verify (how it will be checked, what evidence)")
+        st = c.get("status", "open")
+        if st not in ACC_STATUSES:
+            E.append(f"acceptance {cid}: status '{st}' not in {sorted(ACC_STATUSES)}")
+        if st == "pass" and not c.get("evidence"):
+            E.append(f"acceptance {cid}: pass without evidence")
+        if st == "waived" and not c.get("note"):
+            E.append(f"acceptance {cid}: waived without note (user approval belongs in LOG.md)")
+        for ev in c.get("evidence", []) if ws else []:
+            if not re.match(r"^[a-z]+://", ev) and not os.path.exists(os.path.join(ws, ev)):
+                W.append(f"acceptance {cid}: evidence not found: {ev}")
+    if not acc:
+        W.append("no acceptance checklist yet (Phase 0: write it before solving)")
+    covered = set()
+    for i, n in by.items():
+        for c in n.get("covers", []):
+            if c not in acc_ids:
+                E.append(f"{i}: covers unknown acceptance item '{c}'")
+            elif n.get("status") not in CLOSED and n.get("triage") != "skip":
+                covered.add(c)
+    for cid in sorted(acc_ids - covered):
+        W.append(f"acceptance {cid}: not covered by any live node")
+    root = by.get(roots[0]) if len(roots) == 1 else None
+    if root and root.get("status") == "done":
+        bad = [c.get("id") for c in acc if c.get("status", "open") in ("open", "fail")]
+        if bad:
+            E.append(f"root is done but acceptance items are open/fail: {', '.join(map(str, bad))}")
     # cycles over parent + depends_on
     graph = {i: ([n["parent"]] if n.get("parent") in by else []) + [d for d in n.get("depends_on", []) if d in by]
              for i, n in by.items()}
@@ -220,13 +274,13 @@ def ready_nodes(tree):
     by = {n["id"]: n for n in tree["nodes"]}
     out = []
     for n in tree["nodes"]:
-        if n.get("status") not in ("todo", "ready"):
+        if n.get("status") not in ("todo", "ready") or n.get("triage") == "skip":
             continue
         if any(by.get(d, {}).get("status") != "done" for d in n.get("depends_on", [])):
             continue
         p = by.get(n.get("parent"))
         if p:
-            if p.get("status") == "pruned":
+            if p.get("status") in CLOSED:
                 continue
             if p.get("kind") in BRANCHING:
                 v = (p.get("result") or {}).get("verdict")
@@ -237,7 +291,8 @@ def ready_nodes(tree):
             elif p.get("status") != "done":
                 continue
         out.append(n)
-    return out
+    rank = {"now": 0, None: 1, "later": 2}
+    return sorted(out, key=lambda n: rank.get(n.get("triage"), 1))
 
 
 def cmd_ready(a):
@@ -247,19 +302,25 @@ def cmd_ready(a):
         print("nothing startable: check blocked nodes or pending verdicts (hypotree.py status)")
     for n in r:
         brief = f"  brief: {n['problem']}/BRIEF.md" if n.get("problem") else ""
-        print(f"{n['id']:6} {n['kind']:10} owner={n.get('owner', '-'):8} {n['title']}{brief}")
+        print(f"{n['id']:6} {n['kind']:10} triage={n.get('triage', '-'):6} owner={n.get('owner', '-'):8} {n['title']}{brief}")
 
 
 def cmd_status(a):
     tree = load(a.dir)
     from collections import Counter
     c = Counter(n["status"] for n in tree["nodes"])
-    live = [n for n in tree["nodes"] if n["status"] != "pruned" and n["kind"] != "goal"]
+    live = [n for n in tree["nodes"] if n["status"] not in CLOSED and n.get("triage") != "skip" and n["kind"] != "goal"]
     done = sum(1 for n in live if n["status"] == "done")
     print(f"{tree.get('title')} - {done}/{len(live)} live nodes done  " + "  ".join(f"{k}={v}" for k, v in sorted(c.items())))
     for n in tree["nodes"]:
         if n["status"] in ("doing", "blocked"):
             print(f"  {n['status']:8} {n['id']:6} {n['title']}  {n.get('note', '')}")
+    acc = tree.get("acceptance", [])
+    ac = Counter(c.get("status", "open") for c in acc)
+    print(f"acceptance: {len(acc)} items  " + "  ".join(f"{k}={v}" for k, v in sorted(ac.items())))
+    for c in acc:
+        if c.get("status", "open") in ("open", "fail"):
+            print(f"  {c.get('status', 'open'):6} {c.get('id')}: {c.get('criterion')}")
     print("startable:", ", ".join(n["id"] for n in ready_nodes(tree)) or "-")
 
 
@@ -276,8 +337,40 @@ def cmd_render(a):
     path = os.path.join(ws, a.out)
     with open(path, "w", encoding="utf-8") as f:
         f.write(out)
+    cpath = os.path.join(ws, "CHECKLIST.md")
+    with open(cpath, "w", encoding="utf-8") as f:
+        f.write(checklist_md(tree))
     if not getattr(a, "quiet", False):
         print(f"  render {path}  ({len(tree['nodes'])} nodes, {len(E)} errors, {len(W)} warnings)")
+        print(f"  render {cpath}")
+
+
+def checklist_md(tree):
+    acc = tree.get("acceptance", [])
+    by_cov = {}
+    for n in tree["nodes"]:
+        for c in n.get("covers", []):
+            by_cov.setdefault(c, []).append(n["id"])
+    mark = {"pass": "[x]", "waived": "[~]", "fail": "[!]", "open": "[ ]"}
+    lines = [f"# Acceptance checklist: {tree.get('title', '')}", "",
+             "_Generated from tree.json by `hypotree.py render`. Do not edit by hand._", "",
+             "Legend: [x] pass, [ ] open, [!] fail, [~] waived (user-approved, see LOG.md)", ""]
+    if not acc:
+        lines.append("_No checklist yet. Write it in Phase 0, before solving anything._")
+    for c in acc:
+        st = c.get("status", "open")
+        lines.append(f"- {mark.get(st, '[ ]')} **{c.get('id')}**: {c.get('criterion', '')}")
+        lines.append(f"  - Verify: {c.get('verify', '')}")
+        if c.get("verifier"):
+            lines.append(f"  - Verifier: {c['verifier']}")
+        lines.append(f"  - Covered by: {', '.join(by_cov.get(c.get('id'), [])) or 'NOT COVERED'}")
+        if c.get("evidence"):
+            lines.append("  - Evidence: " + ", ".join(c["evidence"]))
+        if c.get("note"):
+            lines.append(f"  - Note: {c['note']}")
+    done = sum(1 for c in acc if c.get("status") in ("pass", "waived"))
+    lines += ["", f"**{done} / {len(acc)} passed or waived.**", ""]
+    return "\n".join(lines)
 
 
 def main():
@@ -287,7 +380,8 @@ def main():
     p.set_defaults(f=cmd_init)
     p = sp.add_parser("add"); p.add_argument("dir"); p.add_argument("--id", required=True)
     p.add_argument("--slug", required=True); p.add_argument("--title", required=True)
-    p.add_argument("--kind", default="question", choices=sorted(KINDS - {"goal"}))
+    p.add_argument("--kind", default="task", choices=sorted(KINDS - {"goal"}))
+    p.add_argument("--triage", choices=sorted(TRIAGE)); p.add_argument("--covers", help="comma-separated acceptance ids")
     p.add_argument("--parent"); p.add_argument("--branch"); p.add_argument("--owner", choices=["user", "agent", "subagent"])
     p.set_defaults(f=cmd_add)
     for name, f in (("validate", cmd_validate), ("ready", cmd_ready), ("status", cmd_status)):

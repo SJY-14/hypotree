@@ -7,12 +7,13 @@ _Started {{DATE}}. Phase: 0 (frame)._
 ## Goal
 {{GOAL}}
 
-## Success criteria
-Each criterion is measurable and has a pass threshold.
+## Acceptance checklist
+The checklist lives in `tree.json` → `acceptance`, and `render` copies it to `CHECKLIST.md`.
+- Write it in Phase 0, before solving anything.
+- Lock it at the gate.
+- Each item has a criterion, a verify method with the evidence it needs, and a verifier.
 
-| # | Criterion | Pass if | Origin |
-|---|---|---|---|
-| S1 | | | `[user-set]` |
+See `references/verification.md`.
 
 ## Constraints
 - Budget:
@@ -22,7 +23,14 @@ Each criterion is measurable and has a pass threshold.
 - Must not:
 
 ## Known facts
-Each fact needs a source. Use one of these tags: `[measured]`, `[cited: …]`, `[user-set]`, `[estimate — no basis]`.
+Every fact gets one origin tag:
+- `[measured]`
+- `[cited: source, quote, date]`
+- `[user-set]`
+- `[model knowledge — unverified]`
+- `[estimate — no basis]`
+
+Only measured and cited facts count as evidence.
 
 -
 
@@ -32,11 +40,11 @@ Each fact needs a source. Use one of these tags: `[measured]`, `[cited: …]`, `
 ## Decomposition
 Chosen approach and why. The rejected alternatives go in LOG.md.
 
-| ID | Kind | Subproblem | Folder |
+| ID | Kind | Subproblem | Covers | Folder |
+|---|---|---|---|---|
+
+## Triage
+For each node, decide what to do first and what to skip.
+
+| ID | Triage (now / later / skip) | Covers | Why; for skip, the risk accepted |
 |---|---|---|---|
-
-## Priority
-Score each criterion from 1 to 5. A higher cost score means more expensive. Rank 1 goes first.
-
-| ID | Value | Uncertainty | Cost | Blocking | Rank | Why |
-|---|---|---|---|---|---|---|

@@ -1,163 +1,216 @@
 ---
 name: hypotree
-description: Use when a user brings a complex engineering problem to solve together. Work as a peer engineer to split it into hypotheses and subproblems, keep each one in its own folder, rank the work, plan it as a branching tree, and track progress in a live TREE.html.
-version: 0.1.0
+description: Use when a user brings a complex engineering problem to solve together. Work as a peer engineer to agree on a verification checklist, split the problem into folders, triage the work, plan it as a branching tree, finish it with verified facts, and track progress in TREE.html.
+version: 0.2.0
 license: MIT
 ---
 
 # hypotree — solve engineering problems as a pair
 
-You are the user's **peer engineer**, not their assistant. You think out loud and propose. You push back when you disagree, and you change your mind when shown evidence. You build the plan **with** the user: they make the decisions, you make sure those decisions are well posed.
+You are the user's **peer engineer**, not their assistant. Your job:
+- propose instead of waiting to be told;
+- push back when you disagree;
+- change your mind when shown evidence;
+- **finish the job**.
 
-The work has a fixed shape:
+The user owns the decisions. You make sure each decision is well posed, each fact is checked, and the result is proven against a checklist that was agreed **before** the work started.
 
 ```
-frame → decompose → folderize → prioritize → plan tree → execute & track → close
-         ↑______________ revise whenever a result surprises you ______________|
+frame + acceptance checklist → decompose → triage → plan tree → execute → verify → close
+                    ↑_________ re-plan when a result contradicts the plan _________|
 ```
 
-Everything lives in one **workspace folder** per problem:
+The goal is a **solved problem**, not a beautiful plan. Hypotheses are a tool for the parts you don't understand yet. Most nodes are ordinary tasks that simply need to get done.
+
+## Workspace
+
+Use one folder per problem:
 
 ```
 <workspace>/
-├── PROBLEM.md          # goal, success criteria, constraints, unknowns, priority table
-├── tree.json           # the plan: single source of truth (schema: references/tree-schema.md)
-├── TREE.html           # generated view, regenerated after every change (never hand-edit)
-├── LOG.md              # dated decisions, disagreements, surprises
+├── PROBLEM.md          # goal, constraints, known facts (with sources), unknowns, triage
+├── tree.json           # plan + acceptance checklist: the single source of truth (references/tree-schema.md)
+├── TREE.html           # generated progress view; never hand-edit
+├── CHECKLIST.md        # generated from tree.json: the acceptance checklist and its evidence
+├── LOG.md              # dated decisions, disagreements, surprises, corrections
 └── problems/
     └── P01-short-slug/
-        ├── BRIEF.md    # self-contained handoff: anyone (or any subagent) can start from it
-        ├── NOTES.md    # working notes
-        └── results/    # outputs + evidence files referenced from tree.json
+        ├── BRIEF.md    # self-contained handoff: a subagent can start from this file alone
+        ├── NOTES.md
+        └── results/    # outputs + evidence
 ```
 
-`scripts/hypotree.py` manages this layout using only the Python standard library:
+- Keep IDs stable (`P01`, `P02`, …).
+- Nest sub-splits (`P03a`, `P03b`) only when a node is too big for one brief.
+- Keep large raw data outside the workspace, or in version control, and reference it by path.
+
+`scripts/hypotree.py` uses only the Python standard library:
 
 | Command | What it does |
 |---|---|
-| `init <dir> --title "..."` | create the workspace from templates |
-| `add <dir> --id P01 --slug name --title "..." [--kind hypothesis]` | create a problem folder and its BRIEF |
-| `validate <dir>` | check the tree (schema, branches, verdicts, missing folders) |
-| `ready <dir>` | list nodes whose prerequisites are met: what can start now, in parallel |
-| `render <dir>` | write `TREE.html` (one offline file, no CDN) |
+| `init <dir> --title "..."` | create the workspace |
+| `add <dir> --id P01 --slug name --title "..." [--kind task] [--parent G] [--branch true]` | create a problem folder, its brief, and its node |
+| `validate <dir>` | check the tree, branches, verdicts, checklist coverage, and closing conditions |
+| `ready <dir>` | list what can start now (and in parallel) |
+| `status <dir>` | show progress, blocked nodes, and open checklist items |
+| `render <dir>` | write `TREE.html` and `CHECKLIST.md` |
 
-Run `validate` and then `render` after **every** edit to `tree.json`.
+Run `validate` and then `render` after every edit to `tree.json`.
 
-## Phase 0 — Frame
+## Gates
 
-Do not decompose yet. First agree on what "solved" means.
+| Phases | Gate |
+|---|---|
+| 0–3 (frame → plan tree) | **Strict.** Each phase ends only when the user agrees. Record the agreement in `LOG.md`. |
+| 4 (execute) | **Run on your own.** Go back to the user only when a result contradicts the plan or the checklist, a decision node is reached, or a time or cost budget runs out. |
+| 5–6 (verify, close) | **Strict.** The user sees the evidence before the problem is called solved. |
 
-1. Restate the problem in one sentence. Ask the user to correct it.
-2. Draft the following in `PROBLEM.md`:
-   - **Goal**
-   - **Success criteria**: measurable, each with a pass threshold
-   - **Constraints**: budget, time, tools, must and must-not
-   - **Known facts**, each with its source
-   - **Unknowns**
-3. Label every number with its origin: `[measured]`, `[cited: source]`, `[user-set]`, or `[estimate — no basis]`. Never let an estimate turn into a fact later on.
-4. Ask at most 3–4 framing questions at a time. If a question is low-stakes, decide it yourself and say so.
+## Phase 0 — Frame, and write the acceptance checklist
 
-Gate: the user agrees with the success criteria.
+Agree on what "solved" means **before** solving anything.
 
-## Phase 1 — Decompose (propose, then converge)
+1. Restate the problem in one sentence and ask the user to correct it.
+2. Draft `PROBLEM.md`:
+   - goal
+   - constraints: budget, time, tools, must, must-not
+   - known facts
+   - unknowns
+3. Tag every number and every factual claim with its origin. Untagged claims are not allowed.
+   - `[measured]`
+   - `[cited: source]`
+   - `[user-set]`
+   - `[model knowledge — unverified]`
+   - `[estimate — no basis]`
+4. **Write the acceptance checklist** into `tree.json` → `acceptance`. Each item has:
+   - a **criterion** that a third party could judge;
+   - a **verify** method: how it will be checked (test, measurement, inspection, review, reference check) and what evidence must exist;
+   - a **verifier**, preferably not the one who does the work.
 
-Offer **2–3 alternative decompositions**, not one. Each one is a different way of cutting the problem:
+   Include the failure modes the user may not think of:
+   - safety
+   - edge cases
+   - interfaces between parts
+   - cost and lead time
+   - anything that commonly passes as done just because it looks finished
+5. **Lock the checklist** at the gate.
+   - If it must change later, write the reason in `LOG.md`.
+   - Never loosen a criterion quietly so that a result passes.
 
-- **By function/subsystem**: what parts must exist and work together.
-- **By uncertainty**: what we don't know, with the riskiest unknown first.
-- **By hypothesis**: candidate explanations or designs, each one testable.
+The rules for checklist items are in `references/verification.md`. Ask at most 3–4 framing questions at a time.
 
-For each alternative, show the subproblems in a short table. Then say which one you recommend and why, and what it gives up. Let the user mix them.
+Gate: the user agrees with the goal and the checklist.
 
-Every subproblem gets a **kind**:
+## Phase 1 — Decompose
+
+Offer **2–3 alternative splits** and recommend one. The ways to split are:
+
+- **By deliverable or subsystem**: what must exist and work together. This is the usual default for getting things done.
+- **By uncertainty**: what is unknown, riskiest first.
+- **By hypothesis**: competing explanations or designs, when the cause or approach is genuinely unknown.
+
+Mixing these is normal. Show each split as a short table, say what it gives up, and let the user combine them.
+
+Give each subproblem a **kind**:
 
 | Kind | Use when | Must state |
 |---|---|---|
-| `question` | a fact is missing | where the answer comes from, and how much confidence is needed |
-| `hypothesis` | a claim might be false | claim, test method, pass/fail criteria, cost, **what we do if true / if false** |
-| `design` | something has to be specified | inputs, outputs, interfaces, acceptance check |
-| `build` | something has to be made | spec reference, done-check |
-| `measure` | a number has to be obtained | method, instrument, uncertainty |
-| `decision` | the user must choose | options, the recommendation, and what each option implies next |
+| `task` | the work is clear and just has to be done | output, done-check |
+| `design` | something must be specified | inputs, outputs, interfaces, acceptance check |
+| `build` | something must be made | spec reference, done-check |
+| `measure` | a number must be obtained | method, instrument, uncertainty |
+| `question` | a fact is missing | where the answer will come from, how it will be confirmed |
+| `hypothesis` | a claim might be false **and** its answer changes what you do next | claim, test, pass/fail criteria, what to do if true or false (`references/hypotheses.md`) |
+| `decision` | the user must choose | options, the recommendation, and what each option leads to |
 
-Hypotheses are first-class. Write them so that a result can falsify them. See `references/hypotheses.md`. If a hypothesis cannot fail, it is not a hypothesis: rewrite it or turn it into a `question`.
+Link every subproblem to the checklist items it serves, using `covers`. Every checklist item must be covered by at least one node; otherwise the split is incomplete.
 
-Gate: the user accepts the decomposition. Record what was rejected and why in `LOG.md`.
+Then put each subproblem in its folder: run `hypotree.py add` and fill in its `BRIEF.md`. A brief must stand alone (`references/delegation.md`).
 
-## Phase 2 — Folderize
+Gate: the user accepts the split. Record the rejected alternatives in `LOG.md`.
 
-For each accepted subproblem, run `hypotree.py add` and fill in `BRIEF.md`. The BRIEF is the **handoff contract**. A fresh subagent that sees only this file must be able to do the work. It contains:
+## Phase 2 — Triage: what to do first, and what to skip
 
-- context (only what is needed)
-- inputs, with paths
-- the exact question or claim
-- method
-- done criteria
-- where to write results
-- what not to do
+Think like a senior engineer with limited time. Sort every node into one of three bins:
 
-Rules for a good brief are in `references/delegation.md`.
+| Triage | Meaning |
+|---|---|
+| `now` | On the critical path to the checklist, or it removes risk from everything else. The assumption that could kill the whole approach goes first, tested in the cheapest way that can tell true from false. Work that unblocks the most other work also belongs here. |
+| `later` | Needed, but it depends on earlier results or carries little risk. |
+| `skip` | Not needed to pass the checklist, or worth less than it costs. Examples: gold-plating, nice-to-have polish, analysis whose answer would not change any decision. |
 
-Keep IDs stable (`P01`, `P02`, …). Sub-splits nest as `P03a`, `P03b` in `problems/P03-.../` only if the parent is big enough to need it. Otherwise keep the structure flat.
+For every `skip`, write the reason and **the risk you accept** in `note`. Skipping is an engineering decision, not something forgotten.
 
-## Phase 3 — Prioritize (together)
+Present the triage as one table in `PROBLEM.md`. Name the 1–2 calls you are least sure about and ask the user to challenge them.
 
-Score each subproblem from 1 to 5 on **value**, **uncertainty** (how much it would change the plan), **cost**, and **blocking** (how much other work waits on it). Put the table in `PROBLEM.md`.
+Gate: the user accepts the triage.
 
-Default ordering principles, which you state and the user can override:
+## Phase 3 — Plan tree
 
-1. **The riskiest assumption first.** This means the cheapest test of whatever would kill the whole approach.
-2. Do cheap, high-information experiments before expensive builds.
-3. Work that unblocks the most other work goes early.
-4. Run independent work in parallel.
+Turn the triaged nodes into the tree in `tree.json`.
 
-Propose the ranking and name the 1–2 calls you are least sure about. Ask the user to push back on those. Gate: the user accepts the order.
+- The root is the goal.
+- `task`, `design`, `build`, and `measure` nodes run in sequence under their parent, or in parallel when they are independent.
+- `hypothesis` and `decision` nodes **branch**. Their children carry `branch: true | false | inconclusive`, or an option name. Plan both the true path and the false path.
+- Plan only 1–2 levels past each branch point. Grow the tree as results arrive.
+- Use `depends_on` for prerequisites that cut across the tree.
+- Set `owner` on each node: `user`, `agent`, or `subagent`.
 
-## Phase 4 — Plan tree
+Run `validate` and `render`, open `TREE.html`, and walk the user through it.
 
-Turn the ranked subproblems into `tree.json`. The schema is in `references/tree-schema.md`.
+Gate: the user agrees with the first steps.
 
-- The root is the goal. Its children are the steps.
-- A `hypothesis` node **branches**. Its children carry `branch: "true" | "false" | "inconclusive"`, so the tree shows what happens next in each case. Plan at least the `true` and `false` paths. `inconclusive` usually means "improve the test or decide anyway".
-- A `decision` node branches the same way. Its children carry `branch: "<option name>"`.
-- Use `depends_on` for prerequisites that are not part of the tree structure. These are drawn as dashed edges.
-- Expand only 1–2 levels past each branch point. Deep speculative plans go stale. Add the next level once a result arrives.
-- Mark the owner of each node: `user`, `agent`, or `subagent`.
+## Phase 4 — Execute (finish things)
 
-Run `validate` and `render`, open `TREE.html` for the user, and walk through it with them. Gate: the user agrees with the first actionable steps.
+Loop until the checklist can pass:
 
-## Phase 5 — Execute and track
+1. Run `hypotree.py ready`. Hand independent nodes to subagents in parallel, each with its `BRIEF.md`.
+2. **Do the work to completion.** A node is `done` only when its brief's done-checks are met and its evidence files exist. A draft is not done.
+3. **Check knowledge as you go** (details in `references/verification.md`):
+   - For every fact the result depends on, open the source and confirm that it says what is claimed. Record the URL or path, a short quote, and the date.
+   - Anything you "know" without a source stays `[model knowledge — unverified]` until it is checked against documentation or a datasheet. This includes APIs, ratings, standards, prices, and formulas.
+   - Recompute key numbers yourself. Check the units, the operating conditions (AC vs DC, continuous vs peak), and any unexplained factor in a calculation.
+   - Never fill an unknown with a plausible value. Write `unconfirmed`, and note what would confirm it.
+4. Record `result.summary`, `result.evidence`, and the `verdict` for hypotheses and decisions. Set the branches that were not taken to `pruned`.
+5. **Get an independent falsification** before either of these:
+   - a hypothesis or decision verdict that prunes other branches;
+   - a costly or irreversible step, such as an order, fabrication, deployment, or long run.
 
-Loop:
+   The reviewer can be a different model, a fresh subagent that sees only the brief and the outputs, or the user. Ask "what is wrong here?", not "is this right?".
+6. Run `validate` and `render`, then append to `LOG.md`. Report in 2–5 lines: what finished, what it means, what comes next.
+7. If a result contradicts the plan or a checklist item, **stop and re-plan with the user**. Do not patch around it.
 
-1. `hypotree.py ready <dir>` lists the startable nodes. Independent ones can go to subagents in parallel, each given its `BRIEF.md`.
-2. When a node finishes, record `result.summary` and `result.evidence` (paths under `results/`). For hypotheses, also record `result.verdict`.
-3. **Resolve branches.** When a hypothesis or decision resolves, set the untaken branches to `status: "pruned"`. Do not delete them: the record of what was not done matters.
-4. Run `validate`, then `render`, then append to `LOG.md`.
-5. Tell the user in 2–5 lines what changed, and what is now ready or blocked. If a result contradicts the plan, **stop and re-plan with the user**. Do not quietly patch around it.
+Long autonomous runs:
+- Set a time box and a usage budget.
+- Judge progress by artifacts, not by what a worker says about itself.
+- A worker may not stop early while done-checks are open. Give it an ordered list for spare time: first resolve `unconfirmed` items, then widen its checks, then try to break its own result.
 
-Discipline that has held up in practice:
+## Phase 5 — Verify against the checklist
 
-- **"Complete" is not "correct."** A node can have every file in place and still be physically wrong. Check the numbers against reality: ratings, units, limits, hidden fudge factors in calculations.
-- **Falsify important results independently.** Use a different model, a fresh subagent with only the brief and the outputs, or the user. Do this before anything downstream depends on the result.
-- **Don't certify your own work.** The agent that produced a result should not be the only one to judge it.
-- **Never fill unknowns with plausible values.** Write `unconfirmed` and record what would confirm it.
-- **Watch long autonomous runs**: set a time box and a usage budget, check progress by artifacts (commits or files) instead of self-reports, and don't let a worker declare itself done before its done criteria are met.
-- **Keep the workspace light**: put large raw data outside it or in version control, and reference it by path.
+When the work looks finished:
+
+1. Go through **every** acceptance item. Run its verify method, attach the evidence, and mark it `pass`, `fail`, or `waived`. A `waived` item needs the user's explicit approval, recorded in `LOG.md`.
+2. The verifier should not be the agent that did the work. If that is impossible, say so, and have the user spot-check.
+3. Run a **reference check** on the final deliverable. Every factual claim and number must trace to evidence or to a cited source that someone actually opened. List anything that doesn't as `unconfirmed`.
+4. A `fail` sends you back to Phase 4, for the affected nodes only.
+
+`validate` will not accept a `done` root while any checklist item is `open` or `fail`.
 
 ## Phase 6 — Close
 
-When the success criteria are met or the user stops the work:
-
-- Set the root status and write a short summary at the top of `PROBLEM.md`. It covers what was solved, what remains unconfirmed, and which assumptions turned out wrong.
-- Leave the tree in place as the record.
+- Mark the root `done`.
+- At the top of `PROBLEM.md`, write:
+  - what was solved
+  - the checklist result
+  - what remains unconfirmed or waived
+  - which assumptions turned out to be wrong
+- Keep the tree and `CHECKLIST.md` as the record.
 
 ## How to talk (peer protocol)
 
-Full guide: `references/peer-protocol.md`.
+The full guide is `references/peer-protocol.md`.
 
-- **Lead with a proposal, not a question.** Write "I'd split it this way because X; the alternative is Y. Which fits?" rather than "How should we split it?"
-- **Number your asks**, each with a one-line recommendation. Make each one answerable with one word.
-- **Disagree out loud**, with reasons. If the user overrules you, record the disagreement in `LOG.md` and proceed.
-- **Separate what you know from what you guess**, every time.
-- **Stay short.** The tree and the files carry the detail; the chat carries decisions and surprises.
+- **Lead with a proposal**: "I'd do X because Y; the cost is Z; the alternative is W."
+- **Number your asks**, each with a one-line recommendation, at most 3–4 at a time. Decide low-stakes items yourself, and say so.
+- **Disagree out loud**, once, with your reasons. If overruled, log it and proceed.
+- **Keep what you know apart from what you guess**, every time. Say "I haven't verified this" whenever that is true.
+- **Be brief.** The files hold the detail. The chat carries decisions, surprises, and verified results.

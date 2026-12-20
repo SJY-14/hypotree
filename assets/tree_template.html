@@ -7,7 +7,7 @@
 <style>
 :root{
   --bg:#f7f7f5;--panel:#fff;--ink:#1d2129;--mute:#6b7280;--line:#c9ccd1;
-  --todo:#9aa1ab;--ready:#2f7de1;--doing:#e3a008;--done:#1f9d55;--blocked:#d64545;--pruned:#c4c7cc;
+  --todo:#9aa1ab;--ready:#2f7de1;--doing:#e3a008;--done:#1f9d55;--blocked:#d64545;--pruned:#c4c7cc;--skipped:#c4c7cc;--pass:#1f9d55;--fail:#d64545;--open:#9aa1ab;--waived:#8a63d2;
   --true:#1f9d55;--false:#d64545;--inconclusive:#8a63d2;
 }
 *{box-sizing:border-box}
@@ -32,7 +32,9 @@ svg{width:100%;height:100%;display:block}
 .node rect{stroke-width:1.5;rx:9}
 .node text{font-size:12.5px;pointer-events:none}
 .node .id{font-weight:650;font-size:11px;fill:var(--mute)}
-.node.pruned{opacity:.45}
+.node.pruned,.node.skipped,.node.triage-skip{opacity:.45}
+.acc{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin:8px 0}
+.acc b{margin-right:6px}
 .node.sel rect{stroke-width:3}
 .node.isready rect{filter:drop-shadow(0 0 5px rgba(47,125,225,.55))}
 .edge{fill:none;stroke:var(--line);stroke-width:1.6}
@@ -59,6 +61,7 @@ aside a{color:var(--ready)}
   <div class="bar"><div class="track" id="track"></div><div class="lbl" id="plbl"></div></div>
   <div class="chips" id="chips"></div>
   <div class="tools"><span id="upd"></span>
+    <button id="chk" title="Acceptance checklist">Checklist</button>
     <button id="fit" title="Fit to screen">Fit</button>
     <label><input type="checkbox" id="auto"> auto-reload</label></div>
 </header>
@@ -66,7 +69,7 @@ aside a{color:var(--ready)}
 <main>
   <div id="stage"><svg id="svg"><g id="vp"></g></svg>
     <div class="legend">
-      <span>▭ task</span><span>◇ hypothesis / decision (branches)</span><span>⋯ depends on</span><span>glow = startable now</span><span>faded = pruned</span>
+      <span>▭ task</span><span>◇ hypothesis / decision (branches)</span><span>⋯ depends on</span><span>glow = startable now</span><span>faded = pruned / skipped</span>
     </div>
   </div>
   <aside id="side"></aside>
@@ -85,15 +88,18 @@ const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;
 document.getElementById('title').textContent = T.title || 'hypotree';
 document.getElementById('goal').textContent = T.goal ? 'Goal: ' + T.goal : '';
 document.getElementById('upd').textContent = T.updated ? 'updated ' + T.updated.replace('T', ' ').slice(0, 16) : '';
-const live = nodes.filter(n => n.status !== 'pruned' && n.kind !== 'goal');
+const CLOSED = new Set(['pruned', 'skipped']);
+const live = nodes.filter(n => !CLOSED.has(n.status) && n.triage !== 'skip' && n.kind !== 'goal');
+const ACC = T.acceptance || [];
+const accDone = ACC.filter(c => c.status === 'pass' || c.status === 'waived').length;
 const cnt = s => live.filter(n => n.status === s).length;
 const track = document.getElementById('track');
 ['done','doing','blocked','ready','todo'].forEach(s => {
   const c = cnt(s); if (!c) return;
   const d = document.createElement('div'); d.style.cssText = `width:${100*c/live.length}%;background:${col(s)}`; track.appendChild(d);
 });
-document.getElementById('plbl').textContent = `${cnt('done')} / ${live.length} live nodes done · ${nodes.filter(n => n.status === 'pruned').length} pruned`;
-document.getElementById('chips').innerHTML = ['todo','ready','doing','done','blocked','pruned']
+document.getElementById('plbl').textContent = `${cnt('done')} / ${live.length} live nodes done · ${nodes.filter(n => CLOSED.has(n.status)).length} pruned/skipped · checklist ${accDone}/${ACC.length}`;
+document.getElementById('chips').innerHTML = ['todo','ready','doing','done','blocked','pruned','skipped']
   .map(s => `<span class="chip"><i style="background:${col(s)}"></i>${s} ${nodes.filter(n=>n.status===s).length}</span>`).join('') +
   (READY.size ? `<span class="chip" style="background:#e3eefc">startable: ${[...READY].join(', ')}</span>` : '');
 if (DATA.errors.length || DATA.warnings.length) {
@@ -122,7 +128,7 @@ const wrap = (s, n) => { s = String(s); if (s.length <= n) return [s]; const cut
 nodes.forEach(n => {
   if (!n.parent || !pos[n.id] || !pos[n.parent]) return;
   const a = pos[n.parent], b = pos[n.id], x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, mx = (x1 + x2) / 2;
-  el('path', { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, class: 'edge' + (n.status === 'pruned' ? ' pruned' : '') });
+  el('path', { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, class: 'edge' + (CLOSED.has(n.status) ? ' pruned' : '') });
   if (n.branch) {
     const c = col(n.branch) !== '#999' ? col(n.branch) : '#555';
     const t = el('text', { x: x2 - 8, y: y2 - 6, 'text-anchor': 'end', class: 'blabel', fill: c }); t.textContent = n.branch;
@@ -136,12 +142,12 @@ nodes.forEach(n => (n.depends_on || []).forEach(d => {
 let selected = null;
 nodes.forEach(n => {
   const p = pos[n.id]; if (!p) return;
-  const g = el('g', { class: `node ${n.status}${READY.has(n.id) ? ' isready' : ''}`, transform: `translate(${p.x},${p.y})`, 'data-id': n.id });
+  const g = el('g', { class: `node ${n.status}${n.triage === 'skip' ? ' triage-skip' : ''}${READY.has(n.id) ? ' isready' : ''}`, transform: `translate(${p.x},${p.y})`, 'data-id': n.id });
   const stroke = col(n.status), branching = n.kind === 'hypothesis' || n.kind === 'decision';
   el('rect', { width: W, height: H, fill: n.status === 'done' ? '#f0faf4' : '#fff', stroke, rx: branching ? 18 : 8 }, g);
   el('rect', { width: 6, height: H, fill: stroke, rx: 3 }, g);
   const ic = el('text', { x: W - 12, y: 18, 'text-anchor': 'end', fill: col('mute'), style: 'font-size:13px;font-weight:700' }, g); ic.textContent = ICON[n.kind] || '';
-  const idt = el('text', { x: 14, y: 17, class: 'id' }, g); idt.textContent = `${n.id} · ${n.kind} · ${n.status}${n.owner ? ' · ' + n.owner : ''}`;
+  const idt = el('text', { x: 14, y: 17, class: 'id' }, g); idt.textContent = `${n.id} · ${n.kind} · ${n.status}${n.triage ? ' · ' + n.triage : ''}${n.owner ? ' · ' + n.owner : ''}`;
   wrap(n.title, 30).forEach((line, i) => { const t = el('text', { x: 14, y: 34 + i * 15 }, g); t.textContent = line; });
   const v = n.result && n.result.verdict;
   if (v) { const t = el('text', { x: W - 12, y: H - 8, 'text-anchor': 'end', class: 'blabel', fill: col(v) !== '#999' ? col(v) : '#555' }, g); t.textContent = '→ ' + v; }
@@ -159,19 +165,40 @@ function show(id) {
   const ch = (kids[id] || []).map(c => `<a href="#" data-go="${c}">${c}</a>${by[c].branch ? ' (' + esc(by[c].branch) + ')' : ''}`).join(', ');
   side.innerHTML = `<button class="close">×</button><h2>${esc(n.id)} — ${esc(n.title)}</h2>
    <div class="meta"><span class="chip">${esc(n.kind)}</span><span class="chip"><i style="background:${col(n.status)}"></i>${esc(n.status)}</span>
-   ${n.owner ? `<span class="chip">owner: ${esc(n.owner)}</span>` : ''}${n.priority ? `<span class="chip">priority ${esc(n.priority)}</span>` : ''}
+   ${n.owner ? `<span class="chip">owner: ${esc(n.owner)}</span>` : ''}${n.triage ? `<span class="chip">triage: ${esc(n.triage)}</span>` : ''}
    ${READY.has(id) ? '<span class="chip" style="background:#e3eefc">startable now</span>' : ''}</div>
    <dl>${row('Branch', esc(n.branch))}${row('Claim', esc(n.claim))}${row('Test', esc(n.test))}${row('Pass if', esc(n.pass))}${row('Fail if', esc(n.fail))}
    ${row('Options', esc((n.options || []).join(' · ')))}
    ${r.verdict ? `<dt>Verdict</dt><dd class="verdict" style="color:${col(r.verdict) !== '#999' ? col(r.verdict) : 'inherit'}">${esc(r.verdict)}</dd>` : ''}
    ${row('Result', esc(r.summary))}${row('Evidence', (r.evidence || []).map(link).join('<br>'))}
    ${row('Brief', n.problem ? link(n.problem + '/BRIEF.md') : '')}${row('Depends on', esc((n.depends_on || []).join(', ')))}
-   ${row('Children', ch)}${row('Note', esc(n.note))}</dl>`;
+   ${row('Covers', esc((n.covers || []).join(', ')))}${row('Children', ch)}${row('Note', esc(n.note))}</dl>`;
   side.classList.add('open');
   side.querySelector('.close').onclick = () => { side.classList.remove('open'); document.querySelectorAll('.node').forEach(g => g.classList.remove('sel')); };
   side.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); show(a.dataset.go); });
   history.replaceState(null, '', '#' + id);
 }
+
+// ---------- acceptance checklist panel
+function showChecklist() {
+  document.querySelectorAll('.node').forEach(g => g.classList.remove('sel'));
+  const cov = {}; nodes.forEach(n => (n.covers || []).forEach(c => (cov[c] ||= []).push(n.id)));
+  side.innerHTML = `<button class="close">×</button><h2>Acceptance checklist</h2>
+   <div class="meta"><span class="chip">${accDone} / ${ACC.length} passed or waived</span></div>` +
+   (ACC.length ? ACC.map(c => { const st = c.status || 'open';
+     return `<div class="acc"><b>${esc(c.id)}</b><span class="chip"><i style="background:${col(st)}"></i>${esc(st)}</span>
+       <div>${esc(c.criterion)}</div><dl><dt>Verify</dt><dd>${esc(c.verify)}</dd>
+       ${c.verifier ? `<dt>Verifier</dt><dd>${esc(c.verifier)}</dd>` : ''}
+       <dt>Covered by</dt><dd>${(cov[c.id] || []).map(i => `<a href="#" data-go="${i}">${i}</a>`).join(', ') || '<b style="color:var(--fail)">not covered</b>'}</dd>
+       ${(c.evidence || []).length ? `<dt>Evidence</dt><dd>${c.evidence.map(link).join('<br>')}</dd>` : ''}
+       ${c.note ? `<dt>Note</dt><dd>${esc(c.note)}</dd>` : ''}</dl></div>`; }).join('')
+   : '<p>No checklist yet. Write it in Phase 0, before solving anything.</p>');
+  side.classList.add('open');
+  side.querySelector('.close').onclick = () => side.classList.remove('open');
+  side.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); show(a.dataset.go); });
+  history.replaceState(null, '', '#checklist');
+}
+document.getElementById('chk').onclick = showChecklist;
 
 // ---------- pan / zoom
 const svg = document.getElementById('svg'); let view = { x: 0, y: 0, k: 1 };
@@ -190,7 +217,8 @@ addEventListener('mouseup', () => drag = null);
 document.getElementById('fit').onclick = fit;
 addEventListener('resize', fit);
 fit();
-if (location.hash && by[location.hash.slice(1)]) show(location.hash.slice(1));
+if (location.hash === '#checklist') showChecklist();
+else if (location.hash && by[location.hash.slice(1)]) show(location.hash.slice(1));
 
 // ---------- auto reload (picks up re-renders)
 const auto = document.getElementById('auto');

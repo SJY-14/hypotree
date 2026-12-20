@@ -3,6 +3,7 @@
 - **Kind:** hypothesis
 - **Folder:** `{{FOLDER}}/`
 - **Write results to:** `{{FOLDER}}/results/`
+- **Covers acceptance items:** {{COVERS}}
 
 This brief must stand on its own. Anyone who reads only this file should be able to run the test.
 
@@ -29,6 +30,9 @@ Fix these **before** running the test. Do not move them afterwards.
 
 ## Inputs
 Files, data, and earlier results, with their paths.
+
+## Sources and fact checks
+Open every source you rely on, and quote the exact text it says. Recalled facts are `[model knowledge — unverified]` until you have checked them.
 
 ## Cost / time box
 Spend at most this much. If the limit is reached, stop and report "inconclusive" together with what you learned.

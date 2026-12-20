@@ -17,7 +17,7 @@ Folder-per-problem exists so that any node can go to a fresh agent with nothing 
 Keep the number of parallel workers within what the machine and the usage budget can carry.
 
 ## When results come back
-1. **Don't trust the self-report.** Open the evidence files. Check at least one key number against its source.
+1. **Don't trust the self-report.** Open the evidence files. Check at least one key number against its source (`references/verification.md`). Check that every quoted source exists and says what the subagent claims it says.
 2. For important results, **falsify independently**: use a different model, or a fresh subagent that gets the brief and the outputs and is asked "what is wrong here?"
 3. Update `tree.json`: status, summary, evidence, and verdict. Prune the branches that were not taken. Then run `validate` and `render`.
 4. If the result changes the plan, go back to the user before starting the next nodes.
