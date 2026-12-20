@@ -10,6 +10,9 @@ This brief must stand on its own. Anyone who reads only this file should be able
 ## Context
 Why this subproblem exists, and how it serves the goal. Give only what is needed.
 
+## Human insights that apply
+Copy the relevant `H#` entries from `HUMAN.md` here. Treat them as guidance; if your evidence contradicts one, report it.
+
 ## Inputs
 Files, data, and earlier results, with their paths.
 

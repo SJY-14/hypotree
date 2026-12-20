@@ -25,6 +25,7 @@ hypotree gives an AI agent a fixed way to work **with** you, the way a good coll
 
 - **Checklist before solving.** Acceptance criteria are written and locked up front. Each one says how it will be verified and what evidence it needs. The problem isn't "solved" until each item passes, checked by someone other than whoever did the work.
 - **Proposes, doesn't just ask.** The agent drafts 2–3 ways to split the problem, recommends one, and lets you push back.
+- **Plays to both strengths.** The agent says where it is strong (breadth, search, calculation, consistency, parallel work) and where you are (abstraction, intent, tacit knowledge, taste, judgment). It asks you concrete questions in those areas, and offers a draft answer for each one. Your answers are kept in `HUMAN.md`, which the agent re-reads in every phase and passes to subagents.
 - **One folder per subproblem.** Each folder has a self-contained `BRIEF.md`, so it can go straight to a subagent.
 - **Triage like an engineer.** Every piece is marked `now`, `later`, or `skip`. Each skip states the risk you accept.
 - **A plan shaped like a tree.** Most nodes are plain tasks that get finished. Where something is genuinely unknown, a hypothesis or decision node branches on true / false / option. Branches that aren't taken stay visible.
@@ -46,6 +47,7 @@ my-problem/
 ├── tree.json       the plan + acceptance checklist (single source of truth)
 ├── TREE.html       generated progress view (open in any browser)
 ├── CHECKLIST.md    generated acceptance checklist with evidence
+├── HUMAN.md        role split, prompts for you, your insights (re-read every phase)
 ├── LOG.md          decisions, disagreements, surprises
 └── problems/
     ├── P01-bed-adhesion/   BRIEF.md · NOTES.md · results/
@@ -83,17 +85,18 @@ python3 scripts/hypotree.py render   ./my-problem   # writes TREE.html and CHECK
 |---|---|
 | `SKILL.md` | The workflow the agent follows |
 | `references/tree-schema.md` | `tree.json` fields, acceptance items, and validation rules |
+| `references/roles.md` | Human/agent strengths, writing prompts for the human, using `HUMAN.md` |
 | `references/verification.md` | Acceptance checklist, reference checks, calculation checks, independent falsification |
 | `references/hypotheses.md` | Writing hypotheses that can fail |
 | `references/peer-protocol.md` | How to propose, disagree, and report as a peer |
 | `references/delegation.md` | Briefs, parallel subagents, verifying results |
-| `templates/` | `PROBLEM.md`, `BRIEF.md`, the hypothesis brief, `LOG.md` |
+| `templates/` | `PROBLEM.md`, `HUMAN.md`, `BRIEF.md`, the hypothesis brief, `LOG.md` |
 | `scripts/hypotree.py` | `init` · `add` · `validate` · `ready` · `status` · `render` |
 | `assets/tree_template.html` | The offline tree viewer |
 
 ## Principles
 
-1. **The user owns the decisions; the agent makes them well posed.**
+1. **The user owns the decisions; the agent makes them well posed.** Each side leads where it is stronger.
 2. **Decide how "done" will be proven before you start.** Lock the checklist.
 3. **Finish things.** Use hypotheses only where the answer changes what you do next. Everything else is a task to complete.
 4. **Do the riskiest work first. Skip what doesn't matter, and say what risk you accept.**

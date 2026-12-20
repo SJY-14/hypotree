@@ -28,6 +28,9 @@ Fix these **before** running the test. Do not move them afterwards.
 - **Fail (false) if:**
 - **Inconclusive if:**
 
+## Human insights that apply
+Copy the relevant `H#` entries from `HUMAN.md` here. Treat them as guidance; if your evidence contradicts one, report it.
+
 ## Inputs
 Files, data, and earlier results, with their paths.
 

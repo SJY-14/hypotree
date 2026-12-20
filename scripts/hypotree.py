@@ -80,6 +80,7 @@ def cmd_init(a):
     goal = a.goal or "TBD: agree on success criteria in Phase 0"
     write_new(os.path.join(ws, "PROBLEM.md"), fill("PROBLEM.md", TITLE=a.title, GOAL=goal, DATE=today))
     write_new(os.path.join(ws, "LOG.md"), fill("LOG.md", TITLE=a.title, DATE=today))
+    write_new(os.path.join(ws, "HUMAN.md"), fill("HUMAN.md", TITLE=a.title, DATE=today))
     if not os.path.exists(tree_path(ws)):
         tree = {"schema": "hypotree/1", "title": a.title, "goal": goal, "updated": now(),
                 "acceptance": [],
@@ -188,6 +189,8 @@ def check(tree, ws=None):
                 if c.get("parent") == i and c.get("branch") != r["verdict"] and c.get("status") not in CLOSED:
                     W.append(f"{c['id']}: branch {c.get('branch')!r} not taken (verdict {r['verdict']!r}) "
                              f"but status is {c.get('status')!r}; prune it or explain in note")
+        if n.get("owner") not in (None, "user", "agent", "subagent"):
+            E.append(f"{i}: owner must be user|agent|subagent")
         if ws and n.get("problem"):
             if not os.path.isfile(os.path.join(ws, n["problem"], "BRIEF.md")):
                 W.append(f"{i}: {n['problem']}/BRIEF.md missing")
@@ -321,6 +324,13 @@ def cmd_status(a):
     for c in acc:
         if c.get("status", "open") in ("open", "fail"):
             print(f"  {c.get('status', 'open'):6} {c.get('id')}: {c.get('criterion')}")
+    hp = os.path.join(a.dir, "HUMAN.md")
+    if os.path.exists(hp):
+        with open(hp, encoding="utf-8") as f:
+            opened = [l.strip()[6:] for l in f if re.match(r"^\s*- \[ \] Q\d+", l)]
+        print(f"open prompts for the human: {len(opened)}")
+        for q in opened:
+            print(f"  {q[:110]}")
     print("startable:", ", ".join(n["id"] for n in ready_nodes(tree)) or "-")
 
 

@@ -32,6 +32,7 @@ Use one folder per problem:
 ├── tree.json           # plan + acceptance checklist: the single source of truth (references/tree-schema.md)
 ├── TREE.html           # generated progress view; never hand-edit
 ├── CHECKLIST.md        # generated from tree.json: the acceptance checklist and its evidence
+├── HUMAN.md            # role split, prompts for the human, human insights (re-read every phase)
 ├── LOG.md              # dated decisions, disagreements, surprises, corrections
 └── problems/
     └── P01-short-slug/
@@ -122,11 +123,13 @@ Give each subproblem a **kind**:
 | `hypothesis` | a claim might be false **and** its answer changes what you do next | claim, test, pass/fail criteria, what to do if true or false (`references/hypotheses.md`) |
 | `decision` | the user must choose | options, the recommendation, and what each option leads to |
 
+**Propose a role split** (`references/roles.md`). Say plainly where you are strong: breadth, search, calculation, consistency, drafting, and parallel execution. Say where the human is likely better: abstraction and framing, intent and values, tacit and physical knowledge, plausibility from experience, taste, and context that isn't in the files. For each area, say who leads and why. Then write **prompts for the human**: concrete questions where human thinking is needed, each with why it matters and your own draft answer for the human to react to. Record all of this in `HUMAN.md`, and give human-thinking nodes `owner: "user"`. The human corrects the split.
+
 Link every subproblem to the checklist items it serves, using `covers`. Every checklist item must be covered by at least one node; otherwise the split is incomplete.
 
 Then put each subproblem in its folder: run `hypotree.py add` and fill in its `BRIEF.md`. A brief must stand alone (`references/delegation.md`).
 
-Gate: the user accepts the split. Record the rejected alternatives in `LOG.md`.
+Gate: the user accepts the split and the role split. Record the rejected alternatives in `LOG.md`.
 
 ## Phase 2 — Triage: what to do first, and what to skip
 
@@ -163,6 +166,7 @@ Gate: the user agrees with the first steps.
 
 Loop until the checklist can pass:
 
+0. **Re-read `HUMAN.md`** at the start of every phase and before writing any brief. Copy the relevant `H#` insights into the brief. Cite them as `[human H#]`. They are guidance, not measurements: if evidence contradicts one, raise it with the human. When you reach something outside your strengths (a framing call, taste, physical-world knowledge you can't check), add a new prompt to `HUMAN.md` instead of guessing.
 1. Run `hypotree.py ready`. Hand independent nodes to subagents in parallel, each with its `BRIEF.md`.
 2. **Do the work to completion.** A node is `done` only when its brief's done-checks are met and its evidence files exist. A draft is not done.
 3. **Check knowledge as you go** (details in `references/verification.md`):
@@ -212,5 +216,6 @@ The full guide is `references/peer-protocol.md`.
 - **Lead with a proposal**: "I'd do X because Y; the cost is Z; the alternative is W."
 - **Number your asks**, each with a one-line recommendation, at most 3–4 at a time. Decide low-stakes items yourself, and say so.
 - **Disagree out loud**, once, with your reasons. If overruled, log it and proceed.
+- **Know your strengths, and say them.** Ask for human judgment where it beats yours, using a concrete prompt with your draft answer attached. Don't ask open-ended "thoughts?" questions.
 - **Keep what you know apart from what you guess**, every time. Say "I haven't verified this" whenever that is true.
 - **Be brief.** The files hold the detail. The chat carries decisions, surprises, and verified results.
