@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__ · hypotree</title>
+<style>
+:root{
+  --bg:#f7f7f5;--panel:#fff;--ink:#1d2129;--mute:#6b7280;--line:#c9ccd1;
+  --todo:#9aa1ab;--ready:#2f7de1;--doing:#e3a008;--done:#1f9d55;--blocked:#d64545;--pruned:#c4c7cc;
+  --true:#1f9d55;--false:#d64545;--inconclusive:#8a63d2;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);height:100vh;display:flex;flex-direction:column}
+header{padding:12px 18px;background:var(--panel);border-bottom:1px solid #e5e7eb;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:650}
+header .goal{color:var(--mute);font-size:13px}
+.bar{flex:1;min-width:180px;max-width:360px}
+.bar .track{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;display:flex}
+.bar .lbl{font-size:12px;color:var(--mute);margin-top:3px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:12px;padding:2px 8px;border-radius:10px;background:#eef0f3;color:var(--ink)}
+.chip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
+.tools{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.tools button{font:inherit;border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:3px 9px;cursor:pointer}
+#issues{background:#fff7e6;border-bottom:1px solid #f3d9a4;padding:6px 18px;font-size:12px;display:none;max-height:90px;overflow:auto}
+#issues .e{color:#b42318}
+main{flex:1;display:flex;min-height:0}
+#stage{flex:1;position:relative;overflow:hidden;cursor:grab}
+#stage:active{cursor:grabbing}
+svg{width:100%;height:100%;display:block}
+.node rect{stroke-width:1.5;rx:9}
+.node text{font-size:12.5px;pointer-events:none}
+.node .id{font-weight:650;font-size:11px;fill:var(--mute)}
+.node.pruned{opacity:.45}
+.node.sel rect{stroke-width:3}
+.node.isready rect{filter:drop-shadow(0 0 5px rgba(47,125,225,.55))}
+.edge{fill:none;stroke:var(--line);stroke-width:1.6}
+.edge.pruned{stroke-dasharray:4 4;opacity:.5}
+.dep{fill:none;stroke:#9aa1ab;stroke-width:1.2;stroke-dasharray:3 4}
+.blabel{font-size:11px;font-weight:650}
+aside{width:380px;background:var(--panel);border-left:1px solid #e5e7eb;overflow:auto;padding:16px 18px;display:none}
+aside.open{display:block}
+aside h2{font-size:15px;margin:2px 0 8px}
+aside .meta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+aside dl{margin:0}
+aside dt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin-top:10px}
+aside dd{margin:2px 0 0;white-space:pre-wrap;word-break:break-word}
+aside a{color:var(--ready)}
+.verdict{font-weight:700}
+.close{float:right;border:none;background:none;font-size:18px;cursor:pointer;color:var(--mute)}
+.legend{position:absolute;left:12px;bottom:10px;background:#fffd;border:1px solid #e5e7eb;border-radius:8px;padding:6px 10px;font-size:11.5px;color:var(--mute)}
+.legend span{margin-right:10px;white-space:nowrap}
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="title"></h1><div class="goal" id="goal"></div></div>
+  <div class="bar"><div class="track" id="track"></div><div class="lbl" id="plbl"></div></div>
+  <div class="chips" id="chips"></div>
+  <div class="tools"><span id="upd"></span>
+    <button id="fit" title="Fit to screen">Fit</button>
+    <label><input type="checkbox" id="auto"> auto-reload</label></div>
+</header>
+<div id="issues"></div>
+<main>
+  <div id="stage"><svg id="svg"><g id="vp"></g></svg>
+    <div class="legend">
+      <span>▭ task</span><span>◇ hypothesis / decision (branches)</span><span>⋯ depends on</span><span>glow = startable now</span><span>faded = pruned</span>
+    </div>
+  </div>
+  <aside id="side"></aside>
+</main>
+<script>
+const DATA = /*__DATA__*/null;
+const T = DATA.tree, nodes = T.nodes, READY = new Set(DATA.ready);
+const by = Object.fromEntries(nodes.map(n => [n.id, n]));
+const kids = {}; nodes.forEach(n => { if (n.parent) (kids[n.parent] ||= []).push(n.id); });
+const S = getComputedStyle(document.documentElement);
+const col = k => S.getPropertyValue('--' + k).trim() || '#999';
+const ICON = {goal:'★',question:'?',hypothesis:'H',design:'D',build:'B',measure:'M',decision:'⑂',milestone:'◆'};
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+// ---------- header
+document.getElementById('title').textContent = T.title || 'hypotree';
+document.getElementById('goal').textContent = T.goal ? 'Goal: ' + T.goal : '';
+document.getElementById('upd').textContent = T.updated ? 'updated ' + T.updated.replace('T', ' ').slice(0, 16) : '';
+const live = nodes.filter(n => n.status !== 'pruned' && n.kind !== 'goal');
+const cnt = s => live.filter(n => n.status === s).length;
+const track = document.getElementById('track');
+['done','doing','blocked','ready','todo'].forEach(s => {
+  const c = cnt(s); if (!c) return;
+  const d = document.createElement('div'); d.style.cssText = `width:${100*c/live.length}%;background:${col(s)}`; track.appendChild(d);
+});
+document.getElementById('plbl').textContent = `${cnt('done')} / ${live.length} live nodes done · ${nodes.filter(n => n.status === 'pruned').length} pruned`;
+document.getElementById('chips').innerHTML = ['todo','ready','doing','done','blocked','pruned']
+  .map(s => `<span class="chip"><i style="background:${col(s)}"></i>${s} ${nodes.filter(n=>n.status===s).length}</span>`).join('') +
+  (READY.size ? `<span class="chip" style="background:#e3eefc">startable: ${[...READY].join(', ')}</span>` : '');
+if (DATA.errors.length || DATA.warnings.length) {
+  const box = document.getElementById('issues'); box.style.display = 'block';
+  box.innerHTML = DATA.errors.map(e => `<div class="e">✖ ${esc(e)}</div>`).join('') + DATA.warnings.map(w => `<div>⚠ ${esc(w)}</div>`).join('');
+}
+
+// ---------- layout (left → right tidy tree)
+const W = 230, H = 56, DX = 290, DY = 76;
+const root = nodes.find(n => !n.parent);
+const order = { true: 0, inconclusive: 1, false: 2 };
+const pos = {}; let leaf = 0;
+function lay(id, depth) {
+  const ch = (kids[id] || []).slice().sort((a, b) => (order[by[a].branch] ?? 5) - (order[by[b].branch] ?? 5));
+  if (!ch.length) { pos[id] = { x: depth * DX, y: leaf++ * DY }; return; }
+  ch.forEach(c => lay(c, depth + 1));
+  const ys = ch.map(c => pos[c].y);
+  pos[id] = { x: depth * DX, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+}
+if (root) lay(root.id, 0);
+
+// ---------- draw
+const NS = 'http://www.w3.org/2000/svg', vp = document.getElementById('vp');
+const el = (t, a, p = vp) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+const wrap = (s, n) => { s = String(s); if (s.length <= n) return [s]; const cut = s.lastIndexOf(' ', n); const i = cut > n * .5 ? cut : n; const r = s.slice(i).trim(); return [s.slice(0, i), r.length > n ? r.slice(0, n - 1) + '…' : r]; };
+nodes.forEach(n => {
+  if (!n.parent || !pos[n.id] || !pos[n.parent]) return;
+  const a = pos[n.parent], b = pos[n.id], x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, mx = (x1 + x2) / 2;
+  el('path', { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, class: 'edge' + (n.status === 'pruned' ? ' pruned' : '') });
+  if (n.branch) {
+    const c = col(n.branch) !== '#999' ? col(n.branch) : '#555';
+    const t = el('text', { x: x2 - 8, y: y2 - 6, 'text-anchor': 'end', class: 'blabel', fill: c }); t.textContent = n.branch;
+  }
+});
+nodes.forEach(n => (n.depends_on || []).forEach(d => {
+  if (!pos[d] || !pos[n.id]) return;
+  const a = pos[d], b = pos[n.id];
+  el('path', { d: `M${a.x + W / 2},${a.y + H} C${a.x + W / 2},${a.y + H + 40} ${b.x + W / 2},${b.y - 40} ${b.x + W / 2},${b.y}`, class: 'dep' });
+}));
+let selected = null;
+nodes.forEach(n => {
+  const p = pos[n.id]; if (!p) return;
+  const g = el('g', { class: `node ${n.status}${READY.has(n.id) ? ' isready' : ''}`, transform: `translate(${p.x},${p.y})`, 'data-id': n.id });
+  const stroke = col(n.status), branching = n.kind === 'hypothesis' || n.kind === 'decision';
+  el('rect', { width: W, height: H, fill: n.status === 'done' ? '#f0faf4' : '#fff', stroke, rx: branching ? 18 : 8 }, g);
+  el('rect', { width: 6, height: H, fill: stroke, rx: 3 }, g);
+  const ic = el('text', { x: W - 12, y: 18, 'text-anchor': 'end', fill: col('mute'), style: 'font-size:13px;font-weight:700' }, g); ic.textContent = ICON[n.kind] || '';
+  const idt = el('text', { x: 14, y: 17, class: 'id' }, g); idt.textContent = `${n.id} · ${n.kind} · ${n.status}${n.owner ? ' · ' + n.owner : ''}`;
+  wrap(n.title, 30).forEach((line, i) => { const t = el('text', { x: 14, y: 34 + i * 15 }, g); t.textContent = line; });
+  const v = n.result && n.result.verdict;
+  if (v) { const t = el('text', { x: W - 12, y: H - 8, 'text-anchor': 'end', class: 'blabel', fill: col(v) !== '#999' ? col(v) : '#555' }, g); t.textContent = '→ ' + v; }
+  g.style.cursor = 'pointer';
+  g.addEventListener('click', ev => { ev.stopPropagation(); show(n.id); });
+});
+
+// ---------- side panel
+const side = document.getElementById('side');
+const link = s => /^[a-z]+:\/\//.test(s) || /\.[a-z0-9]{1,5}$/i.test(s) || s.endsWith('/') ? `<a href="${esc(s)}" target="_blank">${esc(s)}</a>` : esc(s);
+function show(id) {
+  const n = by[id]; selected = id;
+  document.querySelectorAll('.node').forEach(g => g.classList.toggle('sel', g.dataset.id === id));
+  const r = n.result || {}, row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+  const ch = (kids[id] || []).map(c => `<a href="#" data-go="${c}">${c}</a>${by[c].branch ? ' (' + esc(by[c].branch) + ')' : ''}`).join(', ');
+  side.innerHTML = `<button class="close">×</button><h2>${esc(n.id)} — ${esc(n.title)}</h2>
+   <div class="meta"><span class="chip">${esc(n.kind)}</span><span class="chip"><i style="background:${col(n.status)}"></i>${esc(n.status)}</span>
+   ${n.owner ? `<span class="chip">owner: ${esc(n.owner)}</span>` : ''}${n.priority ? `<span class="chip">priority ${esc(n.priority)}</span>` : ''}
+   ${READY.has(id) ? '<span class="chip" style="background:#e3eefc">startable now</span>' : ''}</div>
+   <dl>${row('Branch', esc(n.branch))}${row('Claim', esc(n.claim))}${row('Test', esc(n.test))}${row('Pass if', esc(n.pass))}${row('Fail if', esc(n.fail))}
+   ${row('Options', esc((n.options || []).join(' · ')))}
+   ${r.verdict ? `<dt>Verdict</dt><dd class="verdict" style="color:${col(r.verdict) !== '#999' ? col(r.verdict) : 'inherit'}">${esc(r.verdict)}</dd>` : ''}
+   ${row('Result', esc(r.summary))}${row('Evidence', (r.evidence || []).map(link).join('<br>'))}
+   ${row('Brief', n.problem ? link(n.problem + '/BRIEF.md') : '')}${row('Depends on', esc((n.depends_on || []).join(', ')))}
+   ${row('Children', ch)}${row('Note', esc(n.note))}</dl>`;
+  side.classList.add('open');
+  side.querySelector('.close').onclick = () => { side.classList.remove('open'); document.querySelectorAll('.node').forEach(g => g.classList.remove('sel')); };
+  side.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); show(a.dataset.go); });
+  history.replaceState(null, '', '#' + id);
+}
+
+// ---------- pan / zoom
+const svg = document.getElementById('svg'); let view = { x: 0, y: 0, k: 1 };
+const apply = () => vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
+function fit() {
+  const b = vp.getBBox(), w = svg.clientWidth, h = svg.clientHeight;
+  view.k = Math.min(1.2, (w - 40) / b.width, (h - 60) / b.height);
+  view.x = (w - b.width * view.k) / 2 - b.x * view.k; view.y = (h - b.height * view.k) / 2 - b.y * view.k; apply();
+}
+svg.addEventListener('wheel', e => { e.preventDefault(); const f = Math.exp(-e.deltaY * .0015), r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  view.x = mx - (mx - view.x) * f; view.y = my - (my - view.y) * f; view.k *= f; apply(); }, { passive: false });
+let drag = null;
+svg.addEventListener('mousedown', e => drag = { x: e.clientX - view.x, y: e.clientY - view.y });
+addEventListener('mousemove', e => { if (drag) { view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; apply(); } });
+addEventListener('mouseup', () => drag = null);
+document.getElementById('fit').onclick = fit;
+addEventListener('resize', fit);
+fit();
+if (location.hash && by[location.hash.slice(1)]) show(location.hash.slice(1));
+
+// ---------- auto reload (picks up re-renders)
+const auto = document.getElementById('auto');
+auto.checked = localStorage.getItem('hypotree-auto') === '1';
+auto.onchange = () => localStorage.setItem('hypotree-auto', auto.checked ? '1' : '0');
+setInterval(() => { if (auto.checked) location.reload(); }, 10000);
+</script>
+</body>
+</html>

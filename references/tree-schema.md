@@ -1,0 +1,71 @@
+# tree.json schema
+
+`tree.json` is the plan's single source of truth. `TREE.html` is generated from it; never edit the HTML.
+
+```json
+{
+  "schema": "hypotree/1",
+  "title": "Why do printed parts warp?",
+  "goal": "Warp < 0.3 mm on the 120 mm test bar",
+  "updated": "2027-01-05T14:20:00+09:00",
+  "nodes": [
+    { "id": "G",   "title": "Warp < 0.3 mm", "kind": "goal", "status": "doing" },
+    { "id": "P01", "parent": "G", "title": "Bed adhesion is the main cause",
+      "kind": "hypothesis", "status": "done", "owner": "subagent",
+      "problem": "problems/P01-bed-adhesion",
+      "claim": "Corner lift appears before layer 20",
+      "test": "Print 3 test bars, photograph corners every 5 layers",
+      "pass": "Lift ≥ 0.2 mm before layer 20 in ≥ 2 of 3",
+      "fail": "No lift before layer 20 in all 3",
+      "result": { "verdict": "false", "summary": "No early lift; warp grows after layer 60",
+                  "evidence": ["problems/P01-bed-adhesion/results/corners.csv"] } },
+    { "id": "P02", "parent": "P01", "branch": "true",  "title": "Try brim + PEI", "kind": "build", "status": "pruned" },
+    { "id": "P03", "parent": "P01", "branch": "false", "title": "Measure chamber gradient", "kind": "measure", "status": "ready" }
+  ]
+}
+```
+
+## Node fields
+
+| Field | Required | Meaning |
+|---|---|---|
+| `id` | yes | Stable ID. Problem nodes use `P01`, `P02`, … to match folder names. The root is usually `G` |
+| `title` | yes | Short imperative or claim. Keep it under about 60 characters, because it is the label in the tree |
+| `kind` | yes | One of `goal`, `question`, `hypothesis`, `design`, `build`, `measure`, `decision`, `milestone` |
+| `status` | yes | One of `todo`, `ready`, `doing`, `done`, `blocked`, `pruned` |
+| `parent` | all but root | The tree edge |
+| `branch` | children of `hypothesis` / `decision` | For hypotheses: `true`, `false`, or `inconclusive`. For decisions: the option name |
+| `depends_on` | no | List of IDs that must be `done` first. These are extra edges outside the tree, drawn dashed |
+| `owner` | no | `user`, `agent`, or `subagent` |
+| `problem` | no | Path of the problem folder, relative to the workspace |
+| `priority` | no | Rank (1 = first) from the Phase 3 table |
+| `claim`, `test`, `pass`, `fail` | `hypothesis` | The falsifiable statement and how it is judged |
+| `options` | `decision` | List of option names. Children's `branch` values must come from this list |
+| `result.summary` | when `done` | One or two sentences |
+| `result.verdict` | `hypothesis` when `done` | `true`, `false`, or `inconclusive`. For a `decision`, the chosen option |
+| `result.evidence` | no | Paths or URLs |
+| `note` | no | Anything else, such as a blocker reason |
+
+## Rules `validate` enforces
+
+- IDs are unique. Exactly one node has no parent, and it is the root.
+- Every `parent` and every `depends_on` ID exists, and there are no cycles.
+- Every `kind` and `status` value is valid.
+- A child of a `hypothesis` has `branch` ∈ {`true`, `false`, `inconclusive`}.
+- A child of a `decision` has a `branch` value listed in that decision's `options` (if `options` is given).
+- A `hypothesis` has `claim`, `test`, `pass`, and `fail`.
+- A `done` hypothesis or decision has `result.verdict`.
+- After a verdict, children on other branches are `pruned`. This is a **warning**: you may keep one alive on purpose, but say why in `note`.
+- A `done` node has `result.summary`. This is a warning.
+- Every `problem` path exists, and its folder contains a `BRIEF.md`. This is a warning.
+
+## Readiness (`ready`)
+
+A node is **startable** when all of the following hold:
+
+- its status is `todo` or `ready`
+- every `depends_on` node is `done`
+- its parent is `done`, or its parent is a `goal` or `milestone` that is in progress
+- if its parent is a hypothesis or decision, the parent has a verdict that matches this node's `branch`
+
+Startable nodes that do not depend on each other can run in parallel.
