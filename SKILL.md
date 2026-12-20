@@ -18,7 +18,7 @@ The goal is a **solved problem**, not a beautiful plan. Hypotheses are for the p
 
 ## Tooling and workspace
 
-`<skill>` means the folder that contains this SKILL.md. The helper is `python3 <skill>/scripts/hypotree.py`, and it needs only the Python 3.8+ standard library. Call it by its full path from wherever you are working.
+`<skill>` means the folder that contains this SKILL.md. The helper is `python3 <skill>/scripts/hypotree.py`, and it needs only the Python 3.9+ standard library. Call it by its full path from wherever you are working.
 
 Ask the user where the workspace should live. A good default is `hypotree/<short-slug>/` inside the project the user is working on; that folder can be committed. Use one workspace per problem:
 

@@ -8,7 +8,7 @@
 <p align="center">
   <a href="https://github.com/SJY-14/hypotree/actions/workflows/tests.yml"><img src="https://github.com/SJY-14/hypotree/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
   <img src="https://img.shields.io/badge/format-Agent%20Skill%20(SKILL.md)-14213d" alt="Agent Skill">
-  <img src="https://img.shields.io/badge/python-3.8%2B%20stdlib%20only-2bb673" alt="Python 3.8+">
+  <img src="https://img.shields.io/badge/python-3.9%2B%20stdlib%20only-2bb673" alt="Python 3.9+">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-fca311" alt="MIT"></a>
 </p>
 
@@ -97,7 +97,7 @@ git clone https://github.com/SJY-14/hypotree ~/.claude/skills/hypotree
 
 Then start a conversation with a problem, for example: *"Let's use hypotree on why our printed brackets crack at the boss."*
 
-The helper script needs only Python 3.8+ and no packages. Agents call it by its full path, `<skill>/scripts/hypotree.py`:
+The helper script needs only Python 3.9+ and no packages. Agents call it by its full path, `<skill>/scripts/hypotree.py`:
 
 ```bash
 H=~/.claude/skills/hypotree/scripts/hypotree.py
@@ -126,7 +126,7 @@ python3 $H ready    ./hypotree/brackets   # what can start now, in parallel
 | `references/orchestration.md` | Running nodes on Orca, herdr, or native subagents: handoff, report, collect, limits |
 | `templates/` | `PROBLEM.md`, `HUMAN.md`, `BRIEF.md`, the hypothesis brief, `LOG.md` |
 | `scripts/hypotree.py` | `init` · `add` · `set` · `accept` · `meta` · `validate` · `ready` · `status` · `render` · `detect` · `handoff` · `collect` |
-| `tests/` | Standard-library unit tests (CI on Python 3.8–3.13) |
+| `tests/` | Standard-library unit tests (CI on Python 3.9–3.13) |
 | `examples/` | A complete, real worked example |
 | `assets/tree_template.html` | The offline tree viewer |
 

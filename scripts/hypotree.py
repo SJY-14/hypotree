@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""hypotree workspace tool. Uses only the Python standard library (3.8+).
+"""hypotree workspace tool. Uses only the Python standard library (3.9+).
 
 Create and inspect
   hypotree.py init     <dir> --title "Problem" [--goal "..."] [--size S|M|L]
