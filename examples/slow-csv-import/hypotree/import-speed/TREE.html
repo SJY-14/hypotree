@@ -1,0 +1,423 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Order import takes 24 s · hypotree</title>
+<style>
+:root{
+  --bg:#f7f7f5;--panel:#fff;--ink:#1d2129;--mute:#6b7280;--line:#c9ccd1;
+  --todo:#9aa1ab;--ready:#2f7de1;--doing:#e3a008;--done:#1f9d55;--blocked:#d64545;--pruned:#c4c7cc;--skipped:#c4c7cc;--stopped:#6b7280;
+  --pass:#1f9d55;--fail:#d64545;--open:#9aa1ab;--waived:#8a63d2;
+  --true:#1f9d55;--false:#d64545;--inconclusive:#8a63d2;
+}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);height:100vh;display:flex;flex-direction:column}
+header{padding:12px 18px;background:var(--panel);border-bottom:1px solid #e5e7eb;display:flex;gap:18px;align-items:center;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:650}
+header .goal{color:var(--mute);font-size:13px}
+.bar{flex:1;min-width:180px;max-width:360px}
+.bar .track{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;display:flex}
+.bar .lbl{font-size:12px;color:var(--mute);margin-top:3px}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{font-size:12px;padding:2px 8px;border-radius:10px;background:#eef0f3;color:var(--ink);white-space:nowrap}
+.chip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
+.chip.you{background:#fde8e8;color:#9b1c1c;font-weight:600}
+.tools{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
+.tools button{font:inherit;border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:3px 9px;cursor:pointer}
+#issues{background:#fff7e6;border-bottom:1px solid #f3d9a4;padding:6px 18px;font-size:12px;display:none;max-height:90px;overflow:auto}
+#issues .e{color:#b42318}
+nav{display:flex;gap:2px;padding:0 18px;background:var(--panel);border-bottom:1px solid #e5e7eb}
+nav button{font:inherit;font-size:13px;border:none;background:none;padding:8px 14px;cursor:pointer;color:var(--mute);border-bottom:2px solid transparent}
+nav button.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+main{flex:1;display:flex;min-height:0}
+#stage{flex:1;position:relative;overflow:hidden;cursor:grab}
+#stage:active{cursor:grabbing}
+svg{width:100%;height:100%;display:block}
+.node rect{stroke-width:1.5}
+.node text{font-size:12.5px;pointer-events:none}
+.node .id{font-weight:650;font-size:11px;fill:var(--mute)}
+.node.closed{opacity:.42}
+.node.sel rect.box{stroke-width:3}
+.node.isready rect.box{filter:drop-shadow(0 0 5px rgba(47,125,225,.55))}
+.edge{fill:none;stroke:var(--line);stroke-width:1.6}
+.edge.closed{stroke-dasharray:4 4;opacity:.5}
+.dep{fill:none;stroke:#8b93a0;stroke-width:1.2;stroke-dasharray:3 4}
+.blabel{font-size:11px;font-weight:650}
+#empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--mute)}
+aside{width:380px;background:var(--panel);border-left:1px solid #e5e7eb;overflow:auto;padding:16px 18px;display:none}
+aside.open{display:block}
+aside h2{font-size:15px;margin:2px 0 8px;word-break:break-word}
+aside .meta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+aside dl{margin:0}
+aside dt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin-top:10px}
+aside dd{margin:2px 0 0;white-space:pre-wrap;word-break:break-word}
+a{color:var(--ready)}
+.verdict{font-weight:700}
+.close{float:right;border:none;background:none;font-size:18px;cursor:pointer;color:var(--mute)}
+.acc{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin:8px 0}
+.acc b{margin-right:6px}
+.legend{position:absolute;left:12px;bottom:10px;background:#fffd;border:1px solid #e5e7eb;border-radius:8px;padding:6px 10px;font-size:11.5px;color:var(--mute)}
+.legend span{margin-right:10px;white-space:nowrap}
+#overview{flex:1;overflow:auto;padding:18px;display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;max-width:1400px;align-items:start}
+.card{background:var(--panel);border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;min-width:0}
+.card h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.card.wide{grid-column:1/-1}
+.card.alert{border-color:#f5b5b5;background:#fffafa}
+.md table{border-collapse:collapse;font-size:12.5px;width:100%;margin:6px 0}
+.md th,.md td{border:1px solid #e5e7eb;padding:3px 6px;text-align:left;vertical-align:top}
+.md ul,.md ol{margin:4px 0;padding-left:20px}.md p{margin:4px 0}.md h4{margin:8px 0 4px;font-size:13px}
+.md blockquote{margin:4px 0;padding:4px 10px;border-left:3px solid var(--doing);background:#fffbeb}
+.md code{background:#f1f2f4;padding:0 3px;border-radius:3px;font-size:12px}
+.md pre{background:#f1f2f4;padding:8px;border-radius:6px;overflow:auto;font-size:12px}
+.steps{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
+.steps span{font-size:11.5px;padding:3px 8px;border-radius:10px;background:#eef0f3;color:var(--mute)}
+.steps span.done{background:#e3f5ea;color:#16794a}.steps span.cur{background:var(--ink);color:#fff}
+.big{font-size:26px;font-weight:700}.sub{color:var(--mute);font-size:12px}
+.kv{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:6px}
+.list{margin:4px 0;padding-left:18px}.list li{margin:2px 0}
+.empty{color:var(--mute);font-style:italic}
+</style>
+</head>
+<body>
+<header>
+  <div><h1 id="title"></h1><div class="goal" id="goal"></div></div>
+  <div class="bar"><div class="track" id="track"></div><div class="lbl" id="plbl"></div></div>
+  <div class="chips" id="chips"></div>
+  <div class="tools"><span id="upd"></span>
+    <button id="chk" title="Acceptance checklist">Checklist</button>
+    <button id="fit" title="Fit to screen">Fit</button>
+    <label title="Reload every 10 s to pick up re-renders; keeps tab, selection and zoom"><input type="checkbox" id="auto"> auto-reload</label></div>
+</header>
+<div id="issues"></div>
+<nav><button data-tab="overview">Overview</button><button data-tab="tree">Tree</button></nav>
+<section id="overview"></section>
+<main id="treeview">
+  <div id="stage"><svg id="svg"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b93a0"/></marker></defs><g id="vp"></g></svg>
+    <div id="empty">No nodes yet. Add some with <code>&nbsp;hypotree.py add</code>.</div>
+    <div class="legend">
+      <span>▭ task</span><span>◇ hypothesis / decision (branches)</span><span>⇢ depends on</span><span>glow = startable now</span><span>faded = pruned / skipped</span>
+    </div>
+  </div>
+  <aside id="side"></aside>
+</main>
+<script>
+const DATA = {"tree": {"schema": "hypotree/1", "title": "Order import takes 24 s", "goal": "import_orders.py finishes in under 2 s on the 200k-row file, with identical output", "updated": "2026-12-21T01:07:13+09:00", "phase": 6, "acceptance": [{"id": "A1", "status": "pass", "criterion": "Runtime \u003c 2 s on data/orders.csv (200k rows), median of 3 runs", "verify": "timing log from /usr/bin/time -p", "evidence": ["problems/P04-measure-runtime-compare-output/results/timing_after.txt"]}, {"id": "A2", "status": "pass", "criterion": "totals.json is byte-identical to the original output", "verify": "sha256 of both files", "evidence": ["problems/P04-measure-runtime-compare-output/results/sha256.txt"]}, {"id": "A3", "status": "pass", "criterion": "No new dependencies (standard library only)", "verify": "import lines diff", "verifier": "agent", "evidence": ["problems/P04-measure-runtime-compare-output/results/imports.txt"]}], "nodes": [{"id": "G", "title": "import_orders.py finishes in under 2 s on the 200k-row file,", "kind": "goal", "status": "done", "result": {"summary": "23.86 s → 0.23 s, identical output; cause was a list lookup, not parsing"}}, {"id": "P01", "title": "Time is spent parsing the CSV", "kind": "hypothesis", "status": "done", "problem": "problems/P01-hyp-time-spent-parsing-csv", "parent": "G", "owner": "agent", "triage": "now", "claim": "Most of the 24 s is spent inside csv.DictReader", "test": "Profile one full run with cProfile", "pass": "csv/DictReader cumulative time > 50% of total", "fail": "csv/DictReader cumulative time \u003c 20% of total", "result": {"summary": "csv.DictReader takes 0.28 s of 23.82 s (1.2 %) [measured]; 23.49 s is spent in main() itself, i.e. in the `row[\"customer_id\"] in active` test against a 20 000-item list.", "evidence": ["problems/P01-hyp-time-spent-parsing-csv/results/profile.txt"], "verdict": "false"}}, {"id": "P02", "title": "Switch to a faster CSV reader", "kind": "build", "status": "pruned", "parent": "P01", "branch": "true", "covers": ["A1", "A2", "A3"]}, {"id": "P03", "title": "Make the active-customer lookup constant time", "kind": "build", "status": "done", "problem": "problems/P03-build-make-active-customer-lookup-constant", "parent": "P01", "branch": "false", "owner": "agent", "covers": ["A1", "A3"], "result": {"summary": "active ids loaded into a set; one-line change in src/import_orders.py", "evidence": ["problems/P03-build-make-active-customer-lookup-constant/results/fix.diff"]}}, {"id": "P04", "title": "Measure runtime and compare output", "kind": "measure", "status": "done", "problem": "problems/P04-measure-runtime-compare-output", "parent": "P03", "owner": "agent", "covers": ["A1", "A2"], "result": {"summary": "Median 0.23 s over 3 runs (was 23.86 s); totals.json sha256 identical", "evidence": ["problems/P04-measure-runtime-compare-output/results/timing_after.txt", "problems/P04-measure-runtime-compare-output/results/timing_before.txt", "problems/P04-measure-runtime-compare-output/results/sha256.txt"]}}, {"id": "P05", "title": "Rewrite with pandas", "kind": "task", "status": "skipped", "parent": "G", "triage": "skip", "note": "Adds a dependency (breaks A3) and the cause is not known yet"}], "size": "M", "orchestrator": "none"}, "ready": [], "errors": [], "warnings": [], "docs": {"problem": "# Order import takes 24 s\n\n\u003c!-- The agent keeps the status blockquote below current. -->\n> **Status:** Solved. `import_orders.py` now runs in 0.23 s (median of 3) instead of 23.86 s, and its output is byte-identical (same sha256). All 3 checklist items pass.\n> The cause was not CSV parsing, as first assumed (P01 rejected it: parsing is 1.2 % of the time). The cause was a linear `in list` lookup over 20 000 ids, made once per row (200 000 rows).\n> Nothing is waived. Not tested: inputs larger than 200k rows, and other Python versions than 3.9.6.\n\n_Started 2026-12-21. Size M (one hypothesis, one fix, one measurement; low risk, easy to undo)._\n\n## Goal\n`import_orders.py` finishes in under 2 s on the 200k-row file, with identical output.\n\n## Key concepts\n| Concept | Meaning here | Origin |\n|---|---|---|\n| Runtime | wall-clock `real` from `/usr/bin/time -p`, median of 3 runs | [user-set] |\n| Identical output | `totals.json` has the same sha256 as the original script's output | [user-set] |\n| Active customer | an id listed in `data/active_customers.txt` (20 000 ids) | [measured] |\n\n## Constraints\n- Budget: none\n- Time: one sitting\n- Tools / materials / access: Python 3.9.6 on a macOS laptop [measured]; the input data comes from `src/make_data.py`\n- Must: keep the output identical\n- Must not: add dependencies (standard library only)\n\n## Known facts\n- The original run takes 23.86 s [measured: `timing_before.txt`]\n- `orders.csv` has 200 000 rows and 4.7 MB; there are 20 000 active ids [measured]\n- `x in l` on a list is O(n); `key in d` is O(1) for dict, and set has the same costs on average (\"set and frozenset implementations are similar\") [cited: https://docs.python.org/3/builtins/time-complexity.html, tables for `list` and `dict`; average case, worst case O(n); read 2026-12-21]\n\n## Unknowns\n- (none left)\n\n## Approach\nProfile first rather than guess (H1). One hypothesis splits the plan: if parsing dominates, change the reader (P02); if not, fix the hot loop (P03), then measure (P04). The pandas rewrite (P05) was skipped: it adds a dependency and does not address an unknown cause.\n\n## Acceptance checklist\nSee `CHECKLIST.md` (generated from `tree.json`).\n", "human": "# Order import takes 24 s — human thinking\n\n_The agent re-reads this file at the start of every phase and before writing any brief._\n\n## Role split\n| Area | Agent leads | Human leads | Why |\n|---|---|---|---|\n| Finding the cause | profiling, reading the code | — | measurable; no judgment needed |\n| What \"done\" means | drafts the checklist | approves it, sets the 2 s target | the target depends on how the script is used |\n| Dependencies | — | stdlib-only rule | a deployment constraint the agent cannot see |\n\n## Prompts for the human\n- [x] **Q1** — Is 2 s fast enough, or does the target depend on file growth? · decides A1 · draft: 2 s for today's 200k rows → answered H1\n\n## Human insights\n\n### H1 — 2026-12-21\n- 2 s is enough; the file grows slowly. \"Don't guess where the time goes. Profile it first: last time we 'optimised' the parser and nothing changed.\"\n", "log": "# Order import takes 24 s — log\n\nNewest first.\n\n## 2026-12-21\n- **Closed.** All checklist items pass; the human confirmed the summary.\n- P04: 0.23 / 0.22 / 0.23 s; sha256 identical. A1–A3 pass.\n- P03: one-line fix, `active = set(...)`. Diff in `problems/P03-…/results/fix.diff`.\n- **P01 verdict: false.** `csv.DictReader` takes 0.28 s of 23.82 s (1.2 %). P02 (faster reader) pruned automatically. The assumption \"parsing is slow\" was wrong.\n- Gate (Phase 3): the human approved the plan. No orchestrator, because the nodes are short and sequential (`orchestrator=none`).\n- P05 (rewrite with pandas) skipped: it breaks A3, and the cause was still unknown.\n- Size M agreed. Checklist A1–A3 locked.\n- Workspace created.\n"}, "closed": ["P02", "P05"], "needs": [], "unverified": []};
+// ---------- safe helpers
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked on file:// */ } },
+  sget(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  sset(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { } },
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const arr = v => Array.isArray(v) ? v : [];
+const str = v => (v === null || v === undefined) ? '' : String(v);
+// only http(s) URLs and plain relative/absolute paths become links; javascript:, data:, etc. never do
+const safeHref = u => { u = str(u).replace(/[\t\r\n]/g, '').trim(); if (/^https?:\/\//i.test(u)) return u; if (/^[a-z][a-z0-9+.-]*:/i.test(u) && !/^[a-z]:[\\/]/i.test(u)) return null; return u; };
+const link = s => { const h = safeHref(s); return h ? `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s); };
+const goLink = id => `<a href="#" data-go="${esc(id)}">${esc(id)}</a>`;
+
+const T = DATA.tree || {}, nodes = arr(T.nodes).filter(n => n && typeof n.id === 'string'), READY = new Set(arr(DATA.ready));
+const CLOSED = new Set(arr(DATA.closed));
+const by = Object.fromEntries(nodes.map(n => [n.id, n]));
+const kids = {}; nodes.forEach(n => { if (n.parent && by[n.parent]) (kids[n.parent] ||= []).push(n.id); });
+const S = getComputedStyle(document.documentElement);
+const col = k => S.getPropertyValue('--' + k).trim() || '#999';
+const ICON = { goal: '★', task: 'T', question: '?', hypothesis: 'H', design: 'D', build: 'B', measure: 'M', decision: '⑂', milestone: '◆' };
+
+// ---------- header
+document.getElementById('title').textContent = T.title || 'hypotree';
+document.getElementById('goal').textContent = T.goal ? 'Goal: ' + T.goal : '';
+document.getElementById('upd').textContent = T.updated ? 'updated ' + str(T.updated).replace('T', ' ').slice(0, 16) : '';
+const live = nodes.filter(n => !CLOSED.has(n.id) && n.kind !== 'goal');
+const ACC = arr(T.acceptance).filter(c => c && typeof c === 'object');
+const accDone = ACC.filter(c => c.status === 'pass' || c.status === 'waived').length;
+const cnt = s => live.filter(n => n.status === s).length;
+const NEEDS = arr(DATA.needs);
+const track = document.getElementById('track');
+['done', 'doing', 'blocked', 'ready', 'todo'].forEach(s => {
+  const c = cnt(s); if (!c) return;
+  const d = document.createElement('div'); d.style.cssText = `width:${100 * c / live.length}%;background:${col(s)}`; track.appendChild(d);
+});
+document.getElementById('plbl').textContent = `${cnt('done')} / ${live.length} live nodes done · ${nodes.length - live.length - (nodes.some(n => n.kind === 'goal') ? 1 : 0)} pruned/skipped · checklist ${accDone}/${ACC.length}`;
+document.getElementById('chips').innerHTML =
+  (NEEDS.length ? `<span class="chip you">needs you: ${NEEDS.length}</span>` : '') +
+  ['todo', 'ready', 'doing', 'done', 'blocked'].map(s => `<span class="chip"><i style="background:${col(s)}"></i>${s} ${cnt(s)}</span>`).join('') +
+  (READY.size ? `<span class="chip" style="background:#e3eefc">startable: ${[...READY].map(esc).join(', ')}</span>` : '');
+if (arr(DATA.errors).length || arr(DATA.warnings).length) {
+  const box = document.getElementById('issues'); box.style.display = 'block';
+  box.innerHTML = arr(DATA.errors).map(e => `<div class="e">✖ ${esc(e)}</div>`).join('') + arr(DATA.warnings).map(w => `<div>⚠ ${esc(w)}</div>`).join('');
+}
+
+// ---------- layout (left → right tidy tree; every root, including detached parts)
+const W = 240, H = 64, DX = 300, DY = 84;
+const order = { true: 0, inconclusive: 1, false: 2 };
+const pos = {}; let leaf = 0; const placed = new Set();
+function lay(id, depth) {
+  if (placed.has(id)) return; placed.add(id);
+  const ch = (kids[id] || []).filter(c => !placed.has(c)).sort((a, b) => (order[by[a].branch] ?? 5) - (order[by[b].branch] ?? 5));
+  if (!ch.length) { pos[id] = { x: depth * DX, y: leaf++ * DY }; return; }
+  ch.forEach(c => lay(c, depth + 1));
+  const ys = ch.map(c => pos[c] && pos[c].y).filter(y => y !== undefined);
+  pos[id] = { x: depth * DX, y: ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : leaf++ * DY };
+}
+nodes.filter(n => !n.parent || !by[n.parent]).forEach(n => { lay(n.id, 0); leaf++; });
+nodes.forEach(n => { if (!placed.has(n.id)) { lay(n.id, 0); leaf++; } });   // cycles: still show them
+
+// ---------- draw
+const NS = 'http://www.w3.org/2000/svg', vp = document.getElementById('vp');
+const el = (t, a, p = vp) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
+const clip = (s, n) => { s = str(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const wrap = (s, n) => { s = str(s); if (s.length <= n) return [s]; const cut = s.lastIndexOf(' ', n); const i = cut > n * .5 ? cut : n; return [s.slice(0, i), clip(s.slice(i).trim(), n)]; };
+nodes.forEach(n => {
+  if (!n.parent || !pos[n.id] || !pos[n.parent]) return;
+  const a = pos[n.parent], b = pos[n.id], x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, mx = (x1 + x2) / 2;
+  el('path', { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, class: 'edge' + (CLOSED.has(n.id) ? ' closed' : '') });
+  if (n.branch) {
+    const c = ['true', 'false', 'inconclusive'].includes(n.branch) ? col(n.branch) : '#555';
+    const t = el('text', { x: x2 - 8, y: y2 - 6, 'text-anchor': 'end', class: 'blabel', fill: c }); t.textContent = clip(n.branch, 16);
+  }
+});
+nodes.forEach(n => arr(n.depends_on).forEach(dep => {
+  if (!pos[dep] || !pos[n.id]) return;
+  const a = pos[dep], b = pos[n.id];
+  // route around cards: leave from the right edge of the prerequisite, enter the dependent from the left
+  let d;
+  if (b.x > a.x) {           // dependent is further right: right edge → left edge
+    const x1 = a.x + W, y1 = a.y + H * 0.75, x2 = b.x, y2 = b.y + H * 0.25, bend = Math.max(60, (x2 - x1) / 2);
+    d = `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
+  } else {                   // same column or to the left: loop around the right side
+    const x1 = a.x + W, y1 = a.y + H * 0.7, x2 = b.x + W, y2 = b.y + H * 0.3, out = Math.max(a.x, b.x) + W + 50;
+    d = `M${x1},${y1} C${out},${y1} ${out},${y2} ${x2},${y2}`;
+  }
+  el('path', { d, class: 'dep', 'marker-end': 'url(#arr)' });
+}));
+nodes.forEach(n => {
+  const p = pos[n.id]; if (!p) return;
+  const g = el('g', { class: `node${CLOSED.has(n.id) ? ' closed' : ''}${READY.has(n.id) ? ' isready' : ''}`, transform: `translate(${p.x},${p.y})` });
+  g.dataset.id = n.id;
+  const st = str(n.status), stroke = col(st), branching = n.kind === 'hypothesis' || n.kind === 'decision';
+  el('rect', { class: 'box', width: W, height: H, fill: st === 'done' ? '#f0faf4' : '#fff', stroke, rx: branching ? 18 : 8 }, g);
+  el('rect', { width: 6, height: H, fill: stroke, rx: 3 }, g);
+  const ic = el('text', { x: W - 10, y: 17, 'text-anchor': 'end', fill: col('mute'), style: 'font-size:13px;font-weight:700' }, g); ic.textContent = ICON[n.kind] || '';
+  const meta = [n.id, n.kind, st, n.triage, n.owner].filter(Boolean).join(' · ');
+  const idt = el('text', { x: 14, y: 17, class: 'id' }, g); idt.textContent = clip(meta, 34);
+  wrap(n.title, 31).forEach((line, i) => { const t = el('text', { x: 14, y: 34 + i * 14 }, g); t.textContent = line; });
+  const v = n.result && n.result.verdict;
+  if (v) { const t = el('text', { x: W - 10, y: H - 6, 'text-anchor': 'end', class: 'blabel', fill: ['true', 'false', 'inconclusive'].includes(v) ? col(v) : '#555' }, g); t.textContent = '→ ' + clip(v, 18); }
+  g.style.cursor = 'pointer';
+  g.addEventListener('click', ev => { ev.stopPropagation(); show(n.id); });
+});
+if (!nodes.length) document.getElementById('empty').style.display = 'flex';
+
+// ---------- side panel
+const side = document.getElementById('side');
+function bindGo(root) { root.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); tab('tree'); show(a.dataset.go); }); }
+function show(id) {
+  const n = by[id]; if (!n) return;
+  store.sset('hypotree-sel', id);
+  document.querySelectorAll('.node').forEach(g => g.classList.toggle('sel', g.dataset.id === id));
+  const r = (n.result && typeof n.result === 'object') ? n.result : {}, row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+  const ch = (kids[id] || []).map(c => goLink(c) + (by[c].branch ? ' (' + esc(by[c].branch) + ')' : '')).join(', ');
+  const vc = ['true', 'false', 'inconclusive'].includes(r.verdict) ? col(r.verdict) : 'inherit';
+  side.innerHTML = `<button class="close">×</button><h2>${esc(n.id)} — ${esc(n.title)}</h2>
+   <div class="meta"><span class="chip">${esc(n.kind)}</span><span class="chip"><i style="background:${col(str(n.status))}"></i>${esc(n.status)}</span>
+   ${n.owner ? `<span class="chip">owner: ${esc(n.owner)}</span>` : ''}${n.triage ? `<span class="chip">triage: ${esc(n.triage)}</span>` : ''}
+   ${READY.has(id) ? '<span class="chip" style="background:#e3eefc">startable now</span>' : ''}${CLOSED.has(id) ? '<span class="chip">closed branch</span>' : ''}</div>
+   <dl>${row('Branch', esc(n.branch))}${row('Claim', esc(n.claim))}${row('Test', esc(n.test))}${row('Pass if', esc(n.pass))}${row('Fail if', esc(n.fail))}
+   ${row('Options', arr(n.options).map(esc).join(' · '))}
+   ${r.verdict ? `<dt>Verdict</dt><dd class="verdict" style="color:${vc}">${esc(r.verdict)}</dd>` : ''}
+   ${row('Result', esc(r.summary))}${row('Evidence', arr(r.evidence).map(link).join('<br>'))}
+   ${row('Brief', n.problem ? link(str(n.problem) + '/BRIEF.md') : '')}${row('Depends on', arr(n.depends_on).map(goLink).join(', '))}
+   ${row('Covers', arr(n.covers).map(esc).join(', '))}${row('Worker', esc(n.worker))}${row('Children', ch)}${row('Note', esc(n.note))}</dl>`;
+  side.classList.add('open');
+  side.querySelector('.close').onclick = () => { side.classList.remove('open'); store.sset('hypotree-sel', ''); document.querySelectorAll('.node').forEach(g => g.classList.remove('sel')); };
+  bindGo(side);
+}
+
+// ---------- acceptance checklist panel
+function coverMap() { const cov = {}; nodes.forEach(n => { if (!CLOSED.has(n.id)) arr(n.covers).forEach(c => (cov[c] ||= []).push(n.id)); }); return cov; }
+function showChecklist() {
+  store.sset('hypotree-sel', '#checklist');
+  document.querySelectorAll('.node').forEach(g => g.classList.remove('sel'));
+  const cov = coverMap();
+  side.innerHTML = `<button class="close">×</button><h2>Acceptance checklist</h2>
+   <div class="meta"><span class="chip">${accDone} / ${ACC.length} passed or waived</span></div>` +
+    (ACC.length ? ACC.map(c => {
+      const st = str(c.status || 'open');
+      return `<div class="acc"><b>${esc(c.id)}</b><span class="chip"><i style="background:${col(st)}"></i>${esc(st)}</span>
+       <div>${esc(c.criterion)}</div><dl><dt>Verify</dt><dd>${esc(c.verify)}</dd>
+       ${c.verifier ? `<dt>Verifier</dt><dd>${esc(c.verifier)}</dd>` : ''}
+       <dt>Covered by</dt><dd>${(cov[c.id] || []).map(goLink).join(', ') || '<b style="color:var(--fail)">not covered</b>'}</dd>
+       ${arr(c.evidence).length ? `<dt>Evidence</dt><dd>${arr(c.evidence).map(link).join('<br>')}</dd>` : ''}
+       ${c.note ? `<dt>Note</dt><dd>${esc(c.note)}</dd>` : ''}</dl></div>`;
+    }).join('') : '<p>No checklist yet. Write it in Phase 0, before solving anything.</p>');
+  side.classList.add('open');
+  side.querySelector('.close').onclick = () => { side.classList.remove('open'); store.sset('hypotree-sel', ''); };
+  bindGo(side);
+}
+document.getElementById('chk').onclick = () => { tab('tree'); showChecklist(); };
+
+// ---------- minimal markdown (escape first; code spans and links are protected from emphasis rules)
+const DOCS = DATA.docs || {};
+function inline(t) {
+  const keep = [];
+  const hold = h => { keep.push(h); return `\u0000${keep.length - 1}\u0000`; };
+  let s = str(t).replace(/`([^`]+)`/g, (_, c) => hold('<code>' + esc(c) + '</code>'));
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, txt, url) => { const h = safeHref(url); return hold(h ? `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(txt)}</a>` : esc(txt)); });
+  s = esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])_([^_\s][^_]*?)_(?=[\s.,;:!?)]|$)/g, '$1<i>$2</i>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
+}
+function md(src) {
+  const out = []; let list = null, table = null, fence = null;
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const closeTable = () => { if (table) { out.push('<table>' + table.join('') + '</table>'); table = null; } };
+  for (const raw of str(src).split('\n')) {
+    const l = raw.replace(/\s+$/, '');
+    if (fence !== null) { if (/^\s*```/.test(l)) { out.push('<pre>' + esc(fence.join('\n')) + '</pre>'); fence = null; } else fence.push(raw); continue; }
+    if (/^\s*```/.test(l)) { closeList(); closeTable(); fence = []; continue; }
+    if (/^\s*<!--.*-->\s*$/.test(l)) continue;
+    if (/^\s*\|/.test(l)) {
+      closeList();
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) continue;
+      const cells = l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => inline(c.trim().replace(/\\\|/g, '|')));
+      if (!table) table = ['<tr>' + cells.map(c => '<th>' + c + '</th>').join('') + '</tr>'];
+      else table.push('<tr>' + cells.map(c => '<td>' + c + '</td>').join('') + '</tr>');
+      continue;
+    }
+    closeTable();
+    const ul = l.match(/^\s*[-*] (.*)/), ol = l.match(/^\s*\d+[.)] (.*)/);
+    if (ul || ol) {
+      const want = ul ? 'ul' : 'ol'; if (list !== want) { closeList(); out.push(`<${want}>`); list = want; }
+      const body = (ul || ol)[1].replace(/^\[ \] /, '☐ ').replace(/^\[x\] /i, '☑ ');
+      out.push('<li>' + inline(body) + '</li>'); continue;
+    }
+    closeList();
+    if (/^#{3,6} /.test(l)) out.push('<h4>' + inline(l.replace(/^#+ /, '')) + '</h4>');
+    else if (/^> ?/.test(l)) out.push('<blockquote>' + inline(l.replace(/^> ?/, '')) + '</blockquote>');
+    else if (l.trim()) out.push('<p>' + inline(l) + '</p>');
+  }
+  if (fence !== null) out.push('<pre>' + esc(fence.join('\n')) + '</pre>');
+  closeList(); closeTable(); return out.join('');
+}
+// split by "## " headings, ignoring headings inside code fences
+function sections(src) {
+  const o = { _head: [] }; let cur = '_head', inFence = false;
+  for (const l of str(src).split('\n')) {
+    if (/^\s*```/.test(l)) inFence = !inFence;
+    const m = !inFence && l.match(/^## (.*)/);
+    if (m) { cur = m[1].trim().toLowerCase(); o[cur] = []; } else (o[cur] ||= []).push(l);
+  }
+  for (const k in o) o[k] = o[k].join('\n').trim(); return o;
+}
+// drop template scaffolding: italic instruction lines, empty bullets ("- Budget:"), header-only tables, comments
+function substance(t) {
+  const lines = str(t).split('\n'), keep = [];
+  for (let i = 0; i < lines.length; i++) {
+    const x = lines[i].trim();
+    if (x.startsWith('|')) {
+      const blk = []; let j = i; while (j < lines.length && lines[j].trim().startsWith('|')) blk.push(lines[j++].trim());
+      const data = blk.filter(r => !/^\|[\s:|-]+\|$/.test(r)).slice(1).filter(r => r.replace(/[|\s]/g, '').length);
+      if (data.length) keep.push(...blk); i = j - 1; continue;
+    }
+    if (!x || x === '-' || /^[-*]\s*[^:]{1,40}:\s*$/.test(x) || /^_.*_$/.test(x) || /^<!--.*-->$/.test(x)) { if (!x) keep.push(''); continue; }
+    keep.push(lines[i]);
+  }
+  return keep.join('\n').trim();
+}
+const card = (title, body, cls) => `<div class="card${cls ? ' ' + cls : ''}"><h3>${title}</h3>${body || '<div class="empty">nothing yet</div>'}</div>`;
+const PH = ['Frame + checklist', 'Decompose', 'Triage', 'Plan tree', 'Execute', 'Verify', 'Close'];
+function overview() {
+  const P = sections(DOCS.problem), Hm = sections(DOCS.human), L = str(DOCS.log);
+  const ph = Number.isInteger(T.phase) ? T.phase : null;
+  const SZ = { S: 'S · small (one proposal, light checks)', M: 'M · medium (standard gates)', L: 'L · large (all gates, budgets, full falsification)' };
+  const sizeLine = `<p class="sub">Size: <b>${T.size ? esc(SZ[T.size] || T.size) : 'not set yet'}</b>${by.G && by.G.status === 'stopped' ? ' · <b>stopped</b>: ' + esc(by.G.note) : ''}</p>`;
+  const steps = sizeLine + '<div class="steps">' + PH.map((n, i) => `<span class="${ph === null ? '' : i < ph ? 'done' : i === ph ? 'cur' : ''}">${i}. ${n}</span>`).join('') + '</div>';
+  const summary = str(P._head).split('\n').filter(l => l.startsWith('>')).join('\n');
+  const pick = k => Object.keys(P).find(x => x.startsWith(k));
+  const sec = k => { const key = pick(k); const t = key ? substance(P[key]) : ''; return t ? '<div class="md">' + md(t) + '</div>' : ''; };
+  const tri = k => nodes.filter(n => n.triage === k);
+  const nl = (n, extra) => `<li>${goLink(n.id)} ${esc(n.title)}${extra ? ' <span class="sub">' + extra + '</span>' : ''}</li>`;
+  const triList = k => tri(k).length ? '<ul class="list">' + tri(k).map(n => nl(n, esc(n.status) + (k === 'skip' && n.note ? ' — ' + esc(n.note) : ''))).join('') + '</ul>' : '<div class="empty">none</div>';
+  const hk = k => Object.keys(Hm).find(x => x.startsWith(k));
+  const ins = str(Hm[hk('human insights')]).split(/\n(?=### )/).filter(b => /^### H\d/.test(b) && substance(b.split('\n').slice(1).join('\n')))
+    .map(b => { const [h, ...r] = b.split('\n'); return `<li><b>${inline(h.replace(/^### /, ''))}</b> ${inline(substance(r.join('\n')).replace(/^\s*[-*]\s*/, '').replace(/\n\s*[-*]?\s*/g, ' ').slice(0, 240))}</li>`; });
+  const roleTbl = substance(str(Hm[hk('role')]).split('\n').filter(l => /^\s*\|/.test(l)).join('\n'));
+  const logBlocks = L.split(/\n(?=## )/).filter(b => b.startsWith('## ')).slice(0, 3);
+  const blocked = nodes.filter(n => n.status === 'blocked' && !CLOSED.has(n.id)), doing = nodes.filter(n => n.status === 'doing' && n.kind !== 'goal' && !CLOSED.has(n.id));
+  const nlist = a => a.length ? '<ul class="list">' + a.map(n => nl(n, [n.worker ? '⚙ ' + esc(n.worker) : '', n.note ? '— ' + esc(n.note) : ''].filter(Boolean).join(' '))).join('') + '</ul>' : '<div class="empty">none</div>';
+  const accOpen = ACC.filter(c => (c.status || 'open') === 'open' || c.status === 'fail');
+  const UV = arr(DATA.unverified);
+  document.getElementById('overview').innerHTML = '<div class="grid">' +
+    card('Problem', `<div class="md"><p><b>${esc(T.title)}</b></p><p>Goal: ${esc(T.goal)}</p>${md(summary)}</div>${steps}`, 'wide') +
+    (NEEDS.length ? card('Needs you', '<ul class="list">' + NEEDS.map(x => `<li><span class="chip you">${esc(arr(x)[0])}</span> ${inline(arr(x)[1])}</li>`).join('') + '</ul>', 'alert') : '') +
+    card('Progress', `<div class="kv"><div><div class="big">${cnt('done')}/${live.length}</div><div class="sub">live nodes done</div></div>
+      <div><div class="big">${accDone}/${ACC.length}</div><div class="sub">checklist passed/waived</div></div>
+      <div><div class="big">${READY.size}</div><div class="sub">startable now</div></div><div><div class="big">${blocked.length}</div><div class="sub">blocked</div></div></div>
+      <h4>In progress</h4>${nlist(doing)}<h4>Startable now</h4>${nlist([...READY].map(i => by[i]).filter(Boolean))}<h4>Blocked</h4>${nlist(blocked)}`) +
+    card('Acceptance checklist', ACC.length ? `<p class="sub">${accOpen.length} open or failing · <a href="#" id="openchk">open full checklist</a></p><ul class="list">` +
+      ACC.map(c => `<li><span class="chip"><i style="background:${col(str(c.status || 'open'))}"></i>${esc(c.status || 'open')}</span> <b>${esc(c.id)}</b> ${esc(c.criterion)}</li>`).join('') + '</ul>' : '') +
+    card('Definition — key concepts', sec('key concepts')) +
+    card('Definition — constraints', sec('constraints')) +
+    card('Unknowns', sec('unknowns')) +
+    card('Triage', `<h4>Now</h4>${triList('now')}<h4>Later</h4>${triList('later')}<h4>Skip (risk accepted)</h4>${triList('skip')}`) +
+    card('Human — insights', ins.length ? '<ul class="list">' + ins.join('') + '</ul>' : '') +
+    card('Role split', roleTbl ? `<div class="md">${md(roleTbl)}</div>` : '') +
+    (UV.length ? card('Unverified mentions', '<ul class="list">' + UV.map(x => `<li>${esc(arr(x)[0])}: ${esc(arr(x)[1])}</li>`).join('') + '</ul><p class="sub">Resolve, or list them in the closing summary.</p>') : '') +
+    card('Recent log', logBlocks.length ? `<div class="md">${md(logBlocks.join('\n').replace(/^## /gm, '### '))}</div>` : '', 'wide') +
+    '</div>';
+  bindGo(document.getElementById('overview'));
+  const oc = document.getElementById('openchk'); if (oc) oc.onclick = e => { e.preventDefault(); tab('tree'); showChecklist(); };
+}
+function tab(t) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.getElementById('overview').style.display = t === 'overview' ? 'block' : 'none';
+  document.getElementById('treeview').style.display = t === 'tree' ? 'flex' : 'none';
+  store.set('hypotree-tab', t);
+  if (t === 'tree' && !restoredView) requestAnimationFrame(fit);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dataset.tab));
+overview();
+
+// ---------- pan / zoom (view survives auto-reload)
+const svg = document.getElementById('svg'); let view = { x: 0, y: 0, k: 1 }, restoredView = false;
+const apply = () => { vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`); store.sset('hypotree-view', JSON.stringify(view)); };
+function fit() {
+  if (!svg.clientWidth || !nodes.length) return;
+  const b = vp.getBBox(), w = svg.clientWidth, h = svg.clientHeight;
+  if (!b.width || !b.height) return;
+  view.k = Math.max(0.05, Math.min(1.2, (w - 40) / b.width, (h - 60) / b.height));
+  view.x = (w - b.width * view.k) / 2 - b.x * view.k; view.y = (h - b.height * view.k) / 2 - b.y * view.k; apply();
+}
+svg.addEventListener('wheel', e => {
+  e.preventDefault(); const f = Math.exp(-e.deltaY * .0015), r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  view.x = mx - (mx - view.x) * f; view.y = my - (my - view.y) * f; view.k *= f; apply();
+}, { passive: false });
+let drag = null;
+svg.addEventListener('mousedown', e => drag = { x: e.clientX - view.x, y: e.clientY - view.y });
+addEventListener('mousemove', e => { if (drag) { view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; apply(); } });
+addEventListener('mouseup', () => drag = null);
+document.getElementById('fit').onclick = () => { restoredView = false; fit(); };
+addEventListener('resize', () => { if (!restoredView) fit(); });
+
+const auto = document.getElementById('auto');
+auto.checked = store.get('hypotree-auto') === '1';
+auto.onchange = () => store.set('hypotree-auto', auto.checked ? '1' : '0');
+const hash = decodeURIComponent(location.hash.slice(1));
+if (hash === 'overview' || hash === 'tree') tab(hash);
+else if (hash === 'checklist') { tab('tree'); showChecklist(); }
+else if (hash && by[hash]) { tab('tree'); show(hash); }
+else {
+  tab(store.get('hypotree-tab') || 'overview');
+  if (auto.checked) {               // restore state after an auto-reload
+    try { const v = JSON.parse(store.sget('hypotree-view') || 'null'); if (v && isFinite(v.k)) { view = v; restoredView = true; apply(); } } catch (e) { }
+    const sel = store.sget('hypotree-sel');
+    if (sel === '#checklist') showChecklist(); else if (sel && by[sel]) show(sel);
+  }
+}
+setInterval(() => { if (auto.checked) location.reload(); }, 10000);
+</script>
+</body>
+</html>

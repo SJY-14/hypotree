@@ -61,6 +61,9 @@ NODE_KEYS = {"title", "kind", "status", "parent", "branch", "owner", "triage", "
 ACC_KEYS = {"criterion", "verify", "verifier", "status", "note", "evidence"}
 META_KEYS = {"title", "goal", "size", "phase", "orchestrator", "max_workers"}
 # origin tags / words that mark something as not yet verified (backticked mentions are ignored)
+STR_FIELDS = ("kind", "status", "parent", "branch", "problem", "owner", "triage", "worker", "note", "title",
+              "claim", "test", "pass", "fail")
+GENERATED = {"CHECKLIST.md", "INDEX.md", "HANDOFF.md"}
 UNVERIFIED_RE = re.compile(r"(?<!`)(\[model knowledge[^\]]*\]|\[estimate[^\]]*\]|\[user-reported[^\]]*\]|\bunconfirmed\b)(?!`)")
 
 
@@ -117,12 +120,17 @@ def write_new(path, text):
 def slugify(title, kind):
     """Readable folder slug: <kind-tag>-<up to 5 meaningful words>, e.g. hyp-crack-starts-layer-line."""
     words = [w for w in re.findall(r"[^\W_]+", str(title).lower(), re.UNICODE) if w not in STOP]
+    tag = KIND_TAG.get(kind, "task")
+    if words and words[0] in (tag, kind):          # "measure" + "Measure runtime" -> measure-runtime, not measure-measure
+        words = words[1:]
     slug = "-".join([KIND_TAG.get(kind, "task")] + words[:5])
     return slug[:60].rstrip("-")
 
 
 def split_list(v):
-    return [x.strip() for x in str(v).split(",") if x.strip()]
+    """Comma-separated list; write \\, for a comma inside an item (e.g. a URL)."""
+    parts = re.split(r"(?<!\\),", str(v))
+    return [x.replace("\\,", ",").strip() for x in parts if x.strip()]
 
 
 def node_index(tree):
@@ -149,7 +157,9 @@ def closed_set(tree):
 
 
 def is_safe_ref(ev):
-    """Evidence may be an http(s) URL or a path; never another scheme (javascript:, data:, ...)."""
+    """Evidence may be an http(s) URL or a path; never another scheme (javascript:, data:, ...).
+    Tabs/newlines are removed first, as browsers do before parsing a URL scheme."""
+    ev = re.sub(r"[\t\r\n]", "", str(ev)).strip()
     if re.match(r"^https?://", ev, re.I):
         return True
     return not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", ev) or re.match(r"^[A-Za-z]:[\\/]", ev)
@@ -168,12 +178,19 @@ def check(tree, ws=None):
             E.append(f"nodes[{k}] is not an object")
             continue
         i = n.get("id")
-        if not isinstance(i, str) or not ID_RE.match(i):
+        if not isinstance(i, str) or not ID_RE.fullmatch(i):
             E.append(f"nodes[{k}]: id {i!r} must start with a letter and use only letters, digits, - _ . (max 32)")
             continue
         if i in by:
             E.append(f"{i}: duplicate id")
+        bad = [f for f in STR_FIELDS if n.get(f) is not None and not isinstance(n[f], str)]
+        if not isinstance(n.get("result", {}), (dict, type(None))):
+            bad.append("result (must be an object)")
+        for f in bad:
+            E.append(f"{i}: {f} must be a string")
         by[i] = n
+    if any("must be a string" in e for e in E):
+        return E, W            # fix field types first; the checks below assume them
     roots = [i for i, n in by.items() if "parent" not in n]
     if len(roots) != 1:
         E.append(f"exactly one root (node without parent) expected, found {roots}")
@@ -269,6 +286,8 @@ def check(tree, ws=None):
         if (t == "skip" or s == "skipped") and not n.get("note"):
             W.append(f"{i}: skipped without a note (write the reason and the risk accepted)")
 
+    if tree.get("orchestrator") not in (None,) + BACKENDS:
+        E.append(f"orchestrator must be one of {', '.join(BACKENDS)} (agent CLIs like claude are chosen per worker)")
     if tree.get("size") not in (None, "S", "M", "L"):
         E.append("size must be S, M, or L")
     if tree.get("size") is None:
@@ -291,7 +310,7 @@ def check(tree, ws=None):
             E.append(f"acceptance[{k}] is not an object")
             continue
         cid = c.get("id")
-        if not isinstance(cid, str) or not ID_RE.match(cid):
+        if not isinstance(cid, str) or not ID_RE.fullmatch(cid):
             E.append(f"acceptance[{k}]: id {cid!r} invalid")
             continue
         if cid in acc_ids:
@@ -382,10 +401,11 @@ def unverified_mentions(ws):
     for root, dirs, files in os.walk(ws):
         dirs[:] = [d for d in dirs if not d.startswith(".")]
         for f in files:
-            if f.endswith(".md") and f != "CHECKLIST.md":
+            if f.endswith(".md") and f not in GENERATED:
                 p = os.path.join(root, f)
                 with open(p, encoding="utf-8", errors="replace") as fh:
-                    cnt = len(UNVERIFIED_RE.findall(fh.read()))
+                    text = re.sub(r"```.*?```", "", fh.read(), flags=re.S)   # ignore fenced code / format examples
+                cnt = len(UNVERIFIED_RE.findall(text))
                 if cnt:
                     out.append((os.path.relpath(p, ws), cnt))
     return sorted(out)
@@ -434,7 +454,7 @@ def needs_user(tree, ws):
         if i in ready and (n.get("owner") == "user" or n.get("kind") == "decision"):
             items.append(("decision" if n.get("kind") == "decision" else "your node", f"{i} {n.get('title', '')}"))
     for c in tree.get("acceptance", []) or []:
-        if isinstance(c, dict) and c.get("status", "open") == "open" and c.get("verifier") == "user" and tree.get("phase", 0) >= 5:
+        if isinstance(c, dict) and c.get("status", "open") == "open" and c.get("verifier") == "user" and (tree.get("phase") if isinstance(tree.get("phase"), int) else 0) >= 5:
             items.append(("verify", f"{c.get('id')} {c.get('criterion', '')}"))
     return items
 
@@ -476,14 +496,14 @@ def cmd_add(a):
     ws = a.dir
     tree = load(ws)
     by = node_index(tree)
-    if not ID_RE.match(a.id):
+    if not ID_RE.fullmatch(a.id):
         sys.exit("id: start with a letter; letters, digits, - _ . only (max 32)")
     if a.id in by:
         sys.exit(f"node {a.id} already exists (use: hypotree.py set {ws} {a.id} key=value)")
     node = {"id": a.id, "title": a.title, "kind": a.kind, "status": "todo"}
     if not a.no_folder:
         slug = a.slug or slugify(a.title, a.kind)
-        if not SLUG_RE.match(slug):
+        if not SLUG_RE.fullmatch(slug):
             sys.exit(f"slug {slug!r}: use letters, digits, - _ . (pass --slug)")
         folder = f"problems/{a.id}-{slug}"
         brief = "BRIEF_hypothesis.md" if a.kind == "hypothesis" else "BRIEF.md"
@@ -533,7 +553,9 @@ def cmd_set(a):
     for key, op, val in parse_assignments(a.pairs, NODE_KEYS):
         target = n
         if key in ("summary", "verdict") or (key == "evidence"):
-            target = n.setdefault("result", {})
+            if not isinstance(n.get("result"), dict):
+                n["result"] = {}
+            target = n["result"]
         if key in LIST_FIELDS:
             items = split_list(val)
             target[key] = (target.get(key) or []) + items if op == "+=" else items
@@ -561,7 +583,7 @@ def cmd_accept(a):
     ws = a.dir
     tree = load(ws)
     acc = tree.setdefault("acceptance", [])
-    if not ID_RE.match(a.item):
+    if not ID_RE.fullmatch(a.item):
         sys.exit("acceptance id: e.g. A1")
     c = next((x for x in acc if isinstance(x, dict) and x.get("id") == a.item), None)
     if c is None:
@@ -583,6 +605,10 @@ def cmd_meta(a):
     ws = a.dir
     tree = load(ws)
     for key, _, val in parse_assignments(a.pairs, META_KEYS):
+        if key == "orchestrator" and val not in BACKENDS:
+            sys.exit(f"orchestrator must be one of {', '.join(BACKENDS)}")
+        if key == "size" and val not in ("S", "M", "L"):
+            sys.exit("size must be S, M or L")
         if key in ("phase", "max_workers"):
             if not val.isdigit():
                 sys.exit(f"{key} must be a non-negative integer")
@@ -625,7 +651,7 @@ def cmd_status(a):
     print(f"{tree.get('title')} [size {tree.get('size', '?')}, phase {tree.get('phase', '?')}] - "
           f"{done}/{len(live)} live nodes done  " + "  ".join(f"{k}={v}" for k, v in sorted(c.items())))
     for i, n in by.items():
-        if n.get("status") in ("doing", "blocked") and n.get("kind") != "goal":
+        if n.get("status") in ("doing", "blocked") and n.get("kind") != "goal" and i not in closed:
             w = f"  [{n['worker']}]" if n.get("worker") else ""
             print(f"  {n['status']:8} {i:6} {n.get('title', '')}{w}  {n.get('note', '')}")
             rp = os.path.join(ws, n.get("problem") or "-", "results", "REPORT.md")
@@ -697,7 +723,7 @@ summary: One or two sentences.
 evidence:
 - results/...
 unverified:
-- anything still unconfirmed, with what would confirm it
+- none   (or: each open item, with what would confirm it)
 surprises:
 - anything that might change the plan
 """
@@ -714,15 +740,26 @@ def cmd_handoff(a):
     folder = os.path.join(ws, n["problem"])
     with open(os.path.join(folder, "BRIEF.md"), encoding="utf-8") as f:
         brief = f.read()
+    top = None
+    try:
+        r = subprocess.run(["git", "-C", ws, "rev-parse", "--show-toplevel"], capture_output=True, text=True, timeout=5)
+        top = r.stdout.strip() if r.returncode == 0 else None
+    except Exception:
+        pass
+    if top:
+        where = (f"- Workspace: `{os.path.relpath(ws, top)}/` **relative to the repository root**. If you run in your own "
+                 f"worktree or checkout, use that same relative path there; the coordinator merges your branch, then collects.\n"
+                 f"- Your folder: `{os.path.relpath(folder, top)}/`")
+    else:
+        where = f"- Workspace: `{ws}`\n- Your folder: `{folder}`"
     text = f"""# Worker handoff: {a.node}: {n.get('title', '')}
 
 You are a worker on one subproblem of a larger engineering problem. The coordinator will check your work.
 
-- Workspace: `{ws}`
-- Your folder: `{folder}`
+{where}
 - Write everything inside your folder, plus only the paths listed under "May also modify" in the brief.
 - **Do not edit** `tree.json`, `PROBLEM.md`, `HUMAN.md`, `LOG.md`, or other problem folders. The coordinator owns them.
-- When you finish or get blocked, write `{folder}/results/REPORT.md` in exactly this format:
+- When you finish or get blocked, write `results/REPORT.md` inside your folder, in exactly this format (evidence paths relative to your folder):
 
 ```
 {REPORT_FORMAT}```
@@ -791,27 +828,39 @@ def cmd_collect(a):
     r = parse_report(rp)
     for k in ("status", "verdict", "summary", "evidence", "unverified", "surprises"):
         print(f"  {k:10} {r.get(k, '')}")
-    ev = [os.path.join(n["problem"], e) if e.startswith("results/") else e for e in (r.get("evidence") or []) if isinstance(r.get("evidence"), list)]
+    def as_list(v):
+        if isinstance(v, list):
+            return v
+        return [v] if isinstance(v, str) and v.strip() else []
+
+    ev = [os.path.join(n["problem"], e) if e.startswith("results/") else e for e in as_list(r.get("evidence"))]
     missing = [e for e in ev if not re.match(r"^https?://", e) and not os.path.exists(os.path.join(ws, e))]
     if missing:
         print("  MISSING evidence files: " + ", ".join(missing))
-    unv = [x for x in (r.get("unverified") or []) if isinstance(r.get("unverified"), list) and x.strip() and x.strip() != "none"]
+    unv = [x for x in as_list(r.get("unverified")) if x.strip() and not x.strip().lower().startswith("none")]
+    if not ev:
+        print("  NO evidence listed: the node cannot be recorded as done")
     if unv:
         print("  NOTE: the worker lists unverified items; the node should not be 'done' if the result depends on them")
     if not a.apply:
         print("  Check the evidence yourself (open sources, recompute load-bearing numbers), then re-run with --apply.")
         return
     st = r.get("status") if r.get("status") in ("done", "blocked") else "blocked"
-    if missing:
+    if missing or not ev:
         st = "blocked"
     n["status"] = st
-    res = n.setdefault("result", {})
+    if not isinstance(n.get("result"), dict):
+        n["result"] = {}
+    res = n["result"]
     if isinstance(r.get("summary"), str) and r["summary"]:
         res["summary"] = r["summary"]
     if ev:
         res["evidence"] = ev
     if st == "blocked":
-        n["note"] = "; ".join(unv) or ("missing evidence: " + ", ".join(missing) if missing else "worker reported blocked")
+        n["note"] = ("missing evidence: " + ", ".join(missing) if missing else
+                     "no evidence listed" if not ev else "; ".join(unv) or "worker reported blocked")
+    else:
+        n.pop("note", None)
     v = r.get("verdict") if isinstance(r.get("verdict"), str) else ""
     if v and st == "done":
         ns = argparse.Namespace(dir=ws, node=a.node, pairs=[f"verdict={v}"])
@@ -838,8 +887,8 @@ def render(ws, out="TREE.html", quiet=False):
                "unverified": unverified_mentions(ws)}
     # escape every "<" so no text can close the <script> element or switch the HTML parser's script state
     data = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
-    out_html = tpl.replace("__TITLE__", html.escape(str(tree.get("title", "hypotree"))), 1)
-    out_html = out_html.replace("/*__DATA__*/null", data, 1)
+    subs = {"__TITLE__": html.escape(str(tree.get("title", "hypotree"))), "/*__DATA__*/null": data}
+    out_html = re.sub(r"__TITLE__|/\*__DATA__\*/null", lambda m: subs[m.group(0)], tpl)   # one pass: no re-substitution
     path = out if os.path.dirname(out) else os.path.join(ws, out)
     with open(path, "w", encoding="utf-8") as f:
         f.write(out_html)

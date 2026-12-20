@@ -1,0 +1,134 @@
+{
+  "schema": "hypotree/1",
+  "title": "Order import takes 24 s",
+  "goal": "import_orders.py finishes in under 2 s on the 200k-row file, with identical output",
+  "updated": "2026-12-21T01:07:13+09:00",
+  "phase": 6,
+  "acceptance": [
+    {
+      "id": "A1",
+      "status": "pass",
+      "criterion": "Runtime < 2 s on data/orders.csv (200k rows), median of 3 runs",
+      "verify": "timing log from /usr/bin/time -p",
+      "evidence": [
+        "problems/P04-measure-runtime-compare-output/results/timing_after.txt"
+      ]
+    },
+    {
+      "id": "A2",
+      "status": "pass",
+      "criterion": "totals.json is byte-identical to the original output",
+      "verify": "sha256 of both files",
+      "evidence": [
+        "problems/P04-measure-runtime-compare-output/results/sha256.txt"
+      ]
+    },
+    {
+      "id": "A3",
+      "status": "pass",
+      "criterion": "No new dependencies (standard library only)",
+      "verify": "import lines diff",
+      "verifier": "agent",
+      "evidence": [
+        "problems/P04-measure-runtime-compare-output/results/imports.txt"
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "G",
+      "title": "import_orders.py finishes in under 2 s on the 200k-row file,",
+      "kind": "goal",
+      "status": "done",
+      "result": {
+        "summary": "23.86 s → 0.23 s, identical output; cause was a list lookup, not parsing"
+      }
+    },
+    {
+      "id": "P01",
+      "title": "Time is spent parsing the CSV",
+      "kind": "hypothesis",
+      "status": "done",
+      "problem": "problems/P01-hyp-time-spent-parsing-csv",
+      "parent": "G",
+      "owner": "agent",
+      "triage": "now",
+      "claim": "Most of the 24 s is spent inside csv.DictReader",
+      "test": "Profile one full run with cProfile",
+      "pass": "csv/DictReader cumulative time > 50% of total",
+      "fail": "csv/DictReader cumulative time < 20% of total",
+      "result": {
+        "summary": "csv.DictReader takes 0.28 s of 23.82 s (1.2 %) [measured]; 23.49 s is spent in main() itself, i.e. in the `row[\"customer_id\"] in active` test against a 20 000-item list.",
+        "evidence": [
+          "problems/P01-hyp-time-spent-parsing-csv/results/profile.txt"
+        ],
+        "verdict": "false"
+      }
+    },
+    {
+      "id": "P02",
+      "title": "Switch to a faster CSV reader",
+      "kind": "build",
+      "status": "pruned",
+      "parent": "P01",
+      "branch": "true",
+      "covers": [
+        "A1",
+        "A2",
+        "A3"
+      ]
+    },
+    {
+      "id": "P03",
+      "title": "Make the active-customer lookup constant time",
+      "kind": "build",
+      "status": "done",
+      "problem": "problems/P03-build-make-active-customer-lookup-constant",
+      "parent": "P01",
+      "branch": "false",
+      "owner": "agent",
+      "covers": [
+        "A1",
+        "A3"
+      ],
+      "result": {
+        "summary": "active ids loaded into a set; one-line change in src/import_orders.py",
+        "evidence": [
+          "problems/P03-build-make-active-customer-lookup-constant/results/fix.diff"
+        ]
+      }
+    },
+    {
+      "id": "P04",
+      "title": "Measure runtime and compare output",
+      "kind": "measure",
+      "status": "done",
+      "problem": "problems/P04-measure-runtime-compare-output",
+      "parent": "P03",
+      "owner": "agent",
+      "covers": [
+        "A1",
+        "A2"
+      ],
+      "result": {
+        "summary": "Median 0.23 s over 3 runs (was 23.86 s); totals.json sha256 identical",
+        "evidence": [
+          "problems/P04-measure-runtime-compare-output/results/timing_after.txt",
+          "problems/P04-measure-runtime-compare-output/results/timing_before.txt",
+          "problems/P04-measure-runtime-compare-output/results/sha256.txt"
+        ]
+      }
+    },
+    {
+      "id": "P05",
+      "title": "Rewrite with pandas",
+      "kind": "task",
+      "status": "skipped",
+      "parent": "G",
+      "triage": "skip",
+      "note": "Adds a dependency (breaks A3) and the cause is not known yet"
+    }
+  ],
+  "size": "M",
+  "orchestrator": "none"
+}

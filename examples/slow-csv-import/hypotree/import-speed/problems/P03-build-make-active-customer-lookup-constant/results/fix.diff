@@ -1,0 +1,14 @@
+--- import_orders.py (before)
++++ src/import_orders.py (after)
+@@ -1,9 +1,9 @@
+-"""Sum order amounts per active customer. (Original version: the one that is too slow.)"""
++"""Sum order amounts per active customer. (Fixed: active ids are a set, so each lookup is O(1).)"""
+ import csv, json, sys
+ 
+ def main(data="data", out="totals.json"):
+     with open(f"{data}/active_customers.txt") as f:
+-        active = f.read().split("\n")
++        active = set(f.read().split("\n"))
+     totals = {}
+     with open(f"{data}/orders.csv", newline="") as f:
+         for row in csv.DictReader(f):

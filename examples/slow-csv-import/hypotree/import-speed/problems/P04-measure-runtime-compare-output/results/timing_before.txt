@@ -1,0 +1,1 @@
+before: real 23.86 (one run; the profiled run took 23.82)

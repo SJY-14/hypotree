@@ -13,7 +13,8 @@ When the environment has a workspace orchestrator such as **Orca** or **herdr**,
   - the report format.
 
   Hand this one file to the worker.
-- **Report file.** The worker finishes by writing `problems/<node>/results/REPORT.md`, giving its status, verdict, summary, evidence, unverified items, and surprises.
+- **Report file.** The worker finishes by writing `problems/<node>/results/REPORT.md`, giving its status, verdict, summary, evidence, unverified items, and surprises. A report with no evidence, or with evidence files that are missing, is recorded as `blocked`, never `done`.
+- **Paths.** If the workspace is inside a git repository, `HANDOFF.md` gives paths relative to the repository root. That way a worker in its own worktree writes into the same relative place, and the coordinator merges and then collects.
 - **Collect after checking.**
   1. Run `hypotree.py collect <dir> <NODE>`. It shows the report and flags missing evidence.
   2. Open the sources and recompute the load-bearing numbers (`references/verification.md`).
@@ -50,8 +51,8 @@ Orca's command set changes between versions. **Read its own guide first:** `orca
 3. Record each worker: `hypotree.py set <dir> P0x status=doing worker=orca:<dispatch-id>`.
 4. **End your turn.** Orca wakes the coordinator when a worker finishes or asks a question. Don't poll the mailbox in a loop; to inspect one worker, use `orca orchestration worker-show --dispatch <id>` or `worker-read`.
 5. When it is done:
-   1. Run `hypotree.py collect`, then check the evidence, then run `collect --apply`.
-   2. Merge the worker's branch if it changed code.
+   1. If the worker ran in its own worktree or branch, **merge or fetch its branch first**, so that its `REPORT.md` and evidence are visible in your checkout.
+   2. Run `hypotree.py collect`, check the evidence, then run `collect --apply`.
    3. Release the worker with `orca orchestration worker-release`.
    4. Remove its worktree once `git status` there is clean.
 6. Use a different agent (for example `--agent antigravity` with a Gemini model) for the **independent falsification** step, so that the reviewer is a different model family.

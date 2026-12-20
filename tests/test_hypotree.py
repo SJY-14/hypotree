@@ -198,6 +198,8 @@ class TestFoldersAndDelegation(Workspace):
         with open(os.path.join(self.ws, "problems", "INDEX.md"), encoding="utf-8") as f:
             idx = f.read()
         self.assertIn("P01-hyp-cracks-start-layer-line", idx)
+        run("add", self.ws, "--id", "P02", "--title", "Measure runtime", "--kind", "measure")
+        self.assertEqual(self.node("P02")["problem"], "problems/P02-measure-runtime")
 
     def test_handoff_and_collect(self):
         run("add", self.ws, "--id", "P01", "--title", "Measure cycle life", "--kind", "measure", "--owner", "subagent")
@@ -230,6 +232,88 @@ class TestFoldersAndDelegation(Workspace):
     def test_detect_runs(self):
         out = run("detect", self.ws).stdout
         self.assertIn("suggested backend", out)
+
+
+class TestReviewFixes(Workspace):
+    def test_tree_html_script_parses(self):
+        node = shutil.which("node")
+        if not node:
+            self.skipTest("node not installed")
+        with open(os.path.join(self.ws, "TREE.html"), encoding="utf-8") as f:
+            js = f.read().split("<script>\n", 1)[1].rsplit("</script>", 1)[0]
+        p = os.path.join(self.tmp, "s.js")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(js)
+        r = subprocess.run([node, "--check", p], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_tab_in_scheme_rejected(self):
+        p = run("accept", self.ws, "A1", "criterion=c", "verify=v", "status=pass", "evidence=java\tscript:alert(1)")
+        self.assertIn("must be an http(s) URL or a file path", p.stdout)
+
+    def test_bad_types_do_not_crash(self):
+        t = self.tree()
+        t["nodes"].append({"id": "P09", "parent": "G", "title": "x", "kind": [], "status": "todo", "problem": 123})
+        self.write_tree(t)
+        rc, out = self.validate()
+        self.assertEqual(rc, 1)
+        self.assertIn("kind must be a string", out)
+
+    def test_null_result_and_string_phase(self):
+        run("add", self.ws, "--id", "P01", "--title", "x", "--no-folder")
+        t = self.tree()
+        t["nodes"][-1]["result"] = None
+        t["phase"] = "5"
+        self.write_tree(t)
+        run("set", self.ws, "P01", "summary=ok")
+        self.assertEqual(self.node("P01")["result"]["summary"], "ok")
+
+    def test_orchestrator_validated(self):
+        p = run("meta", self.ws, "orchestrator=claude", check=False)
+        self.assertNotEqual(p.returncode, 0)
+
+    def test_title_with_data_marker(self):
+        run("meta", self.ws, "title=T /*__DATA__*/null")
+        with open(os.path.join(self.ws, "TREE.html"), encoding="utf-8") as f:
+            h = f.read()
+        self.assertNotIn("const DATA = /*__DATA__*/null", h)
+
+    def test_escaped_comma_in_list(self):
+        run("accept", self.ws, "A1", "criterion=c", "verify=v", "evidence=https://x.org/a?p=1\\,2,r/b.txt")
+        self.assertEqual(self.tree()["acceptance"][0]["evidence"], ["https://x.org/a?p=1,2", "r/b.txt"])
+
+    def test_handoff_adds_no_unverified_count(self):
+        run("add", self.ws, "--id", "P01", "--title", "Measure rail")
+        run("handoff", self.ws, "P01", "--backend", "none")
+        self.assertNotIn("HANDOFF.md", run("status", self.ws).stdout)
+
+    def test_collect_inline_or_empty_evidence_is_blocked(self):
+        run("add", self.ws, "--id", "P01", "--title", "Test")
+        folder = os.path.join(self.ws, self.node("P01")["problem"])
+        rp = os.path.join(folder, "results", "REPORT.md")
+        with open(rp, "w") as f:
+            f.write("status: done\nsummary: ok\nevidence: results/nope.csv\n")
+        run("collect", self.ws, "P01", "--apply")
+        self.assertEqual(self.node("P01")["status"], "blocked")
+        with open(rp, "w") as f:
+            f.write("status: done\nsummary: ok\nevidence:\n")
+        run("collect", self.ws, "P01", "--apply")
+        self.assertEqual(self.node("P01")["status"], "blocked")
+        open(os.path.join(folder, "results", "ok.csv"), "w").close()
+        with open(rp, "w") as f:
+            f.write("status: done\nsummary: ok\nevidence: results/ok.csv\n")
+        run("collect", self.ws, "P01", "--apply")
+        n = self.node("P01")
+        self.assertEqual(n["status"], "done")
+        self.assertNotIn("note", n)
+
+    def test_status_hides_work_under_pruned_branch(self):
+        run("add", self.ws, "--id", "H1", "--title", "h", "--kind", "hypothesis", "--no-folder")
+        run("add", self.ws, "--id", "P02", "--title", "t", "--parent", "H1", "--branch", "true", "--no-folder")
+        run("add", self.ws, "--id", "P04", "--title", "Grandchild stuck", "--parent", "P02", "--no-folder")
+        run("set", self.ws, "P04", "status=blocked", "note=stuck")
+        run("set", self.ws, "H1", "status=done", "verdict=false", "summary=x")
+        self.assertNotIn("Grandchild stuck", run("status", self.ws).stdout)
 
 
 class TestRenderAndScan(Workspace):

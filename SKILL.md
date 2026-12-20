@@ -1,7 +1,7 @@
 ---
 name: hypotree
 description: Use when a user brings a complex engineering problem to solve together. Work as a peer engineer to agree on a verification checklist, split the problem into folders, triage the work, plan it as a branching tree, finish it with verified facts, and track progress in TREE.html.
-version: 0.5.0
+version: 0.6.0
 license: MIT
 ---
 
@@ -35,6 +35,8 @@ Ask the user where the workspace should live. A good default is `hypotree/<short
     ├── P01-hyp-crack-starts-layer-line/ BRIEF.md · NOTES.md · results/ (REPORT.md from a worker) · HANDOFF.md
     └── P03-design-fillet-boss-root/     (sizes M and L; size S usually needs no folders)
 ```
+
+Lists in `set` and `accept` are comma-separated. Write `\,` for a comma inside one item, for example in a URL.
 
 **Folder names are readable**: `<ID>-<kind>-<what>`, for example `P03-design-fillet-boss-root`. The ID comes first, so you can find a folder by ID. The kind tag says what sort of work it is. The last part says what the work is about, in 2–5 words. `add` builds the name from the title automatically. Pass `--slug` to choose it yourself, and keep it short and meaningful. For a sub-split, use IDs that show the parent (`P03a`, `P03b`).
 
@@ -135,6 +137,7 @@ Give each subproblem a kind:
 | `question` | a fact is missing | where the answer comes from, how it is confirmed |
 | `hypothesis` | a claim might be false **and** the answer changes what you do next | claim, test, pass/fail, what follows if true / false / inconclusive (`references/hypotheses.md`) |
 | `decision` | the user must choose | options, recommendation, what each option leads to |
+| `milestone` | a node is too big for one brief, so it is split into sub-nodes (`P03a`, `P03b`) | what the group delivers. Its children can start once it is `doing`; order them with `depends_on` |
 
 Link each subproblem to the checklist items it delivers (`covers`). Put `covers` on the nodes that produce the evidence, not on the hypotheses that merely route the work. Every item must be covered.
 

@@ -1,5 +1,15 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="hypotree" width="520">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo.svg" alt="hypotree" width="520">
+  </picture>
+</p>
+
+<p align="center">
+  <a href="https://github.com/SJY-14/hypotree/actions/workflows/tests.yml"><img src="https://github.com/SJY-14/hypotree/actions/workflows/tests.yml/badge.svg" alt="tests"></a>
+  <img src="https://img.shields.io/badge/format-Agent%20Skill%20(SKILL.md)-14213d" alt="Agent Skill">
+  <img src="https://img.shields.io/badge/python-3.8%2B%20stdlib%20only-2bb673" alt="Python 3.8+">
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-fca311" alt="MIT"></a>
 </p>
 
 <p align="center">
@@ -33,6 +43,22 @@ hypotree gives an AI agent a fixed way to work **with** you, the way a good coll
 - **Anti-hallucination.** Every fact carries an origin tag. Only facts that were **measured**, or **cited** from a source someone actually opened and quoted, count as evidence. These tags never close a checklist item: simulated, user-reported, model-knowledge, estimate. Every load-bearing number is recomputed. Important verdicts and every costly step get falsified independently, preferably by a different model family. `status` reports the unverified mentions left in each file.
 - **Live progress view.** `TREE.html` is one offline file with two tabs. **Overview** summarizes the whole effort on one page: the definition, key concepts, phase, progress, checklist, triage, your open prompts and insights, and recent decisions. **Tree** shows the branching plan with status, verdicts, and evidence links.
 
+## See it in action
+
+A complete, real run lives in [`examples/slow-csv-import`](examples/slow-csv-import). A script took **23.86 s**. The obvious guess was "CSV parsing is slow", and the hypothesis tree **rejected** it: parsing was 1.2 % of the time. The tree pruned that branch, and the real cause (a list lookup inside the loop) was fixed in one line. Final time: **0.23 s**, with byte-identical output and every checklist item backed by an evidence file.
+
+<p align="center">
+  <img src="docs/overview.png" alt="Overview tab: status, phase, progress, checklist, key concepts" width="880"><br>
+  <sub><b>Overview</b> tab: the definition, status, phase, progress, checklist, and key concepts on one page</sub>
+</p>
+
+<p align="center">
+  <img src="docs/tree.png" alt="Tree tab: hypothesis P01 with verdict false, pruned true-branch, details panel" width="880"><br>
+  <sub><b>Tree</b> tab: P01's verdict was <i>false</i>, so the "faster parser" branch was pruned automatically. The side panel shows the claim, the pass/fail criteria fixed in advance, the result, and the evidence links.</sub>
+</p>
+
+Read the [condensed conversation](examples/slow-csv-import/CONVERSATION.md) to see where the human stepped in.
+
 ## How it works
 
 ```
@@ -51,9 +77,12 @@ my-problem/
 ├── HUMAN.md        role split, prompts for you, your insights (re-read every phase)
 ├── LOG.md          decisions, disagreements, surprises
 └── problems/
-    ├── P01-bed-adhesion/   BRIEF.md · NOTES.md · results/
-    └── P02-thermal-gradient/
+    ├── INDEX.md                        generated: every subproblem, its folder, status, worker
+    ├── P01-hyp-time-spent-parsing-csv/ BRIEF.md · NOTES.md · results/
+    └── P03-build-make-active-customer-lookup-constant/
 ```
+
+Folders are named `<ID>-<kind>-<what>`, built automatically from each node's title.
 
 ## Install
 
@@ -74,7 +103,7 @@ The helper script needs only Python 3.8+ and no packages. Agents call it by its 
 H=~/.claude/skills/hypotree/scripts/hypotree.py
 python3 $H init     ./hypotree/brackets --title "Brackets crack at the boss" --size M
 python3 $H accept   ./hypotree/brackets A1 criterion="No crack after 10k cycles at 50 N" verify="cycle rig log + photos" verifier=user
-python3 $H add      ./hypotree/brackets --id P01 --slug layer --title "Cracks start at a layer line" \
+python3 $H add      ./hypotree/brackets --id P01 --title "Cracks start at a layer line" \
                     --kind hypothesis --triage now --owner subagent
 python3 $H set      ./hypotree/brackets P01 status=done verdict=false summary="Origins in bulk (3/3)"   # prunes the 'true' branch
 python3 $H status   ./hypotree/brackets   # progress, open checklist items, what needs you, unverified mentions
@@ -98,6 +127,7 @@ python3 $H ready    ./hypotree/brackets   # what can start now, in parallel
 | `templates/` | `PROBLEM.md`, `HUMAN.md`, `BRIEF.md`, the hypothesis brief, `LOG.md` |
 | `scripts/hypotree.py` | `init` · `add` · `set` · `accept` · `meta` · `validate` · `ready` · `status` · `render` · `detect` · `handoff` · `collect` |
 | `tests/` | Standard-library unit tests (CI on Python 3.8–3.13) |
+| `examples/` | A complete, real worked example |
 | `assets/tree_template.html` | The offline tree viewer |
 
 ## Principles

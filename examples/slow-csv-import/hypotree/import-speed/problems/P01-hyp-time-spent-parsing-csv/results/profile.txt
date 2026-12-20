@@ -1,0 +1,17 @@
+         1577530 function calls in 23.820 seconds
+
+   Ordered by: internal time
+   List reduced from 33 to 8 due to restriction <8>
+
+   ncalls  tottime  percall  cumtime  percall filename:lineno(function)
+        1   23.488   23.488   23.820   23.820 src/import_orders.py:4(main)
+   200001    0.143    0.000    0.275    0.000 python3.9/csv.py:107(__next__)
+   400001    0.062    0.000    0.062    0.000 python3.9/csv.py:93(fieldnames)
+   200002    0.061    0.000    0.061    0.000 {built-in method builtins.next}
+    66997    0.026    0.000    0.026    0.000 {method 'get' of 'dict' objects}
+   400000    0.009    0.000    0.009    0.000 {built-in method builtins.len}
+    77334    0.007    0.000    0.015    0.000 python3.9/json/encoder.py:333(_iterencode_dict)
+        1    0.007    0.007    0.029    0.029 python3.9/json/__init__.py:120(dump)
+
+
+
