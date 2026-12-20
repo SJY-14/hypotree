@@ -7,7 +7,8 @@
 <style>
 :root{
   --bg:#f7f7f5;--panel:#fff;--ink:#1d2129;--mute:#6b7280;--line:#c9ccd1;
-  --todo:#9aa1ab;--ready:#2f7de1;--doing:#e3a008;--done:#1f9d55;--blocked:#d64545;--pruned:#c4c7cc;--skipped:#c4c7cc;--pass:#1f9d55;--fail:#d64545;--open:#9aa1ab;--waived:#8a63d2;
+  --todo:#9aa1ab;--ready:#2f7de1;--doing:#e3a008;--done:#1f9d55;--blocked:#d64545;--pruned:#c4c7cc;--skipped:#c4c7cc;--stopped:#6b7280;
+  --pass:#1f9d55;--fail:#d64545;--open:#9aa1ab;--waived:#8a63d2;
   --true:#1f9d55;--false:#d64545;--inconclusive:#8a63d2;
 }
 *{box-sizing:border-box}
@@ -19,53 +20,57 @@ header .goal{color:var(--mute);font-size:13px}
 .bar .track{height:8px;background:#e5e7eb;border-radius:4px;overflow:hidden;display:flex}
 .bar .lbl{font-size:12px;color:var(--mute);margin-top:3px}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
-.chip{font-size:12px;padding:2px 8px;border-radius:10px;background:#eef0f3;color:var(--ink)}
+.chip{font-size:12px;padding:2px 8px;border-radius:10px;background:#eef0f3;color:var(--ink);white-space:nowrap}
 .chip i{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;vertical-align:0}
+.chip.you{background:#fde8e8;color:#9b1c1c;font-weight:600}
 .tools{margin-left:auto;display:flex;gap:6px;align-items:center;font-size:12px;color:var(--mute)}
 .tools button{font:inherit;border:1px solid #d1d5db;background:#fff;border-radius:6px;padding:3px 9px;cursor:pointer}
 #issues{background:#fff7e6;border-bottom:1px solid #f3d9a4;padding:6px 18px;font-size:12px;display:none;max-height:90px;overflow:auto}
 #issues .e{color:#b42318}
+nav{display:flex;gap:2px;padding:0 18px;background:var(--panel);border-bottom:1px solid #e5e7eb}
+nav button{font:inherit;font-size:13px;border:none;background:none;padding:8px 14px;cursor:pointer;color:var(--mute);border-bottom:2px solid transparent}
+nav button.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
 main{flex:1;display:flex;min-height:0}
 #stage{flex:1;position:relative;overflow:hidden;cursor:grab}
 #stage:active{cursor:grabbing}
 svg{width:100%;height:100%;display:block}
-.node rect{stroke-width:1.5;rx:9}
+.node rect{stroke-width:1.5}
 .node text{font-size:12.5px;pointer-events:none}
 .node .id{font-weight:650;font-size:11px;fill:var(--mute)}
-.node.pruned,.node.skipped,.node.triage-skip{opacity:.45}
-.acc{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin:8px 0}
-.acc b{margin-right:6px}
-.node.sel rect{stroke-width:3}
-.node.isready rect{filter:drop-shadow(0 0 5px rgba(47,125,225,.55))}
+.node.closed{opacity:.42}
+.node.sel rect.box{stroke-width:3}
+.node.isready rect.box{filter:drop-shadow(0 0 5px rgba(47,125,225,.55))}
 .edge{fill:none;stroke:var(--line);stroke-width:1.6}
-.edge.pruned{stroke-dasharray:4 4;opacity:.5}
-.dep{fill:none;stroke:#9aa1ab;stroke-width:1.2;stroke-dasharray:3 4}
+.edge.closed{stroke-dasharray:4 4;opacity:.5}
+.dep{fill:none;stroke:#8b93a0;stroke-width:1.2;stroke-dasharray:3 4}
 .blabel{font-size:11px;font-weight:650}
+#empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--mute)}
 aside{width:380px;background:var(--panel);border-left:1px solid #e5e7eb;overflow:auto;padding:16px 18px;display:none}
 aside.open{display:block}
-aside h2{font-size:15px;margin:2px 0 8px}
+aside h2{font-size:15px;margin:2px 0 8px;word-break:break-word}
 aside .meta{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 aside dl{margin:0}
 aside dt{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);margin-top:10px}
 aside dd{margin:2px 0 0;white-space:pre-wrap;word-break:break-word}
-aside a{color:var(--ready)}
+a{color:var(--ready)}
 .verdict{font-weight:700}
 .close{float:right;border:none;background:none;font-size:18px;cursor:pointer;color:var(--mute)}
+.acc{border:1px solid #e5e7eb;border-radius:8px;padding:8px 10px;margin:8px 0}
+.acc b{margin-right:6px}
 .legend{position:absolute;left:12px;bottom:10px;background:#fffd;border:1px solid #e5e7eb;border-radius:8px;padding:6px 10px;font-size:11.5px;color:var(--mute)}
 .legend span{margin-right:10px;white-space:nowrap}
-nav{display:flex;gap:2px;padding:0 18px;background:var(--panel);border-bottom:1px solid #e5e7eb}
-nav button{font:inherit;font-size:13px;border:none;background:none;padding:8px 14px;cursor:pointer;color:var(--mute);border-bottom:2px solid transparent}
-nav button.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
 #overview{flex:1;overflow:auto;padding:18px;display:none}
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;max-width:1400px}
-.card{background:var(--panel);border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;max-width:1400px;align-items:start}
+.card{background:var(--panel);border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px;min-width:0}
 .card h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
 .card.wide{grid-column:1/-1}
+.card.alert{border-color:#f5b5b5;background:#fffafa}
 .md table{border-collapse:collapse;font-size:12.5px;width:100%;margin:6px 0}
 .md th,.md td{border:1px solid #e5e7eb;padding:3px 6px;text-align:left;vertical-align:top}
-.md ul{margin:4px 0;padding-left:18px}.md p{margin:4px 0}.md h4{margin:8px 0 4px;font-size:13px}
+.md ul,.md ol{margin:4px 0;padding-left:20px}.md p{margin:4px 0}.md h4{margin:8px 0 4px;font-size:13px}
 .md blockquote{margin:4px 0;padding:4px 10px;border-left:3px solid var(--doing);background:#fffbeb}
 .md code{background:#f1f2f4;padding:0 3px;border-radius:3px;font-size:12px}
+.md pre{background:#f1f2f4;padding:8px;border-radius:6px;overflow:auto;font-size:12px}
 .steps{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
 .steps span{font-size:11.5px;padding:3px 8px;border-radius:10px;background:#eef0f3;color:var(--mute)}
 .steps span.done{background:#e3f5ea;color:#16794a}.steps span.cur{background:var(--ink);color:#fff}
@@ -83,267 +88,334 @@ nav button.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
   <div class="tools"><span id="upd"></span>
     <button id="chk" title="Acceptance checklist">Checklist</button>
     <button id="fit" title="Fit to screen">Fit</button>
-    <label><input type="checkbox" id="auto"> auto-reload</label></div>
+    <label title="Reload every 10 s to pick up re-renders; keeps tab, selection and zoom"><input type="checkbox" id="auto"> auto-reload</label></div>
 </header>
 <div id="issues"></div>
 <nav><button data-tab="overview">Overview</button><button data-tab="tree">Tree</button></nav>
 <section id="overview"></section>
 <main id="treeview">
-  <div id="stage"><svg id="svg"><g id="vp"></g></svg>
+  <div id="stage"><svg id="svg"><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b93a0"/></marker></defs><g id="vp"></g></svg>
+    <div id="empty">No nodes yet. Add some with <code>&nbsp;hypotree.py add</code>.</div>
     <div class="legend">
-      <span>▭ task</span><span>◇ hypothesis / decision (branches)</span><span>⋯ depends on</span><span>glow = startable now</span><span>faded = pruned / skipped</span>
+      <span>▭ task</span><span>◇ hypothesis / decision (branches)</span><span>⇢ depends on</span><span>glow = startable now</span><span>faded = pruned / skipped</span>
     </div>
   </div>
   <aside id="side"></aside>
 </main>
 <script>
 const DATA = /*__DATA__*/null;
-const T = DATA.tree, nodes = T.nodes, READY = new Set(DATA.ready);
+// ---------- safe helpers
+const store = {
+  get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+  set(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked on file:// */ } },
+  sget(k) { try { return sessionStorage.getItem(k); } catch (e) { return null; } },
+  sset(k, v) { try { sessionStorage.setItem(k, v); } catch (e) { } },
+};
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const arr = v => Array.isArray(v) ? v : [];
+const str = v => (v === null || v === undefined) ? '' : String(v);
+// only http(s) URLs and plain relative/absolute paths become links; javascript:, data:, etc. never do
+const safeHref = u => { u = str(u).trim(); if (/^https?:\/\//i.test(u)) return u; if (/^[a-z][a-z0-9+.-]*:/i.test(u) && !/^[a-z]:[\\/]/i.test(u)) return null; return u; };
+const link = s => { const h = safeHref(s); return h ? `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(s)}</a>` : esc(s); };
+const goLink = id => `<a href="#" data-go="${esc(id)}">${esc(id)}</a>`;
+
+const T = DATA.tree || {}, nodes = arr(T.nodes).filter(n => n && typeof n.id === 'string'), READY = new Set(arr(DATA.ready));
+const CLOSED = new Set(arr(DATA.closed));
 const by = Object.fromEntries(nodes.map(n => [n.id, n]));
-const kids = {}; nodes.forEach(n => { if (n.parent) (kids[n.parent] ||= []).push(n.id); });
+const kids = {}; nodes.forEach(n => { if (n.parent && by[n.parent]) (kids[n.parent] ||= []).push(n.id); });
 const S = getComputedStyle(document.documentElement);
 const col = k => S.getPropertyValue('--' + k).trim() || '#999';
-const ICON = {goal:'★',task:'T',question:'?',hypothesis:'H',design:'D',build:'B',measure:'M',decision:'⑂',milestone:'◆'};
-const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ICON = { goal: '★', task: 'T', question: '?', hypothesis: 'H', design: 'D', build: 'B', measure: 'M', decision: '⑂', milestone: '◆' };
 
 // ---------- header
 document.getElementById('title').textContent = T.title || 'hypotree';
 document.getElementById('goal').textContent = T.goal ? 'Goal: ' + T.goal : '';
-document.getElementById('upd').textContent = T.updated ? 'updated ' + T.updated.replace('T', ' ').slice(0, 16) : '';
-const CLOSED = new Set(['pruned', 'skipped']);
-const live = nodes.filter(n => !CLOSED.has(n.status) && n.triage !== 'skip' && n.kind !== 'goal');
-const ACC = T.acceptance || [];
+document.getElementById('upd').textContent = T.updated ? 'updated ' + str(T.updated).replace('T', ' ').slice(0, 16) : '';
+const live = nodes.filter(n => !CLOSED.has(n.id) && n.kind !== 'goal');
+const ACC = arr(T.acceptance).filter(c => c && typeof c === 'object');
 const accDone = ACC.filter(c => c.status === 'pass' || c.status === 'waived').length;
 const cnt = s => live.filter(n => n.status === s).length;
+const NEEDS = arr(DATA.needs);
 const track = document.getElementById('track');
-['done','doing','blocked','ready','todo'].forEach(s => {
+['done', 'doing', 'blocked', 'ready', 'todo'].forEach(s => {
   const c = cnt(s); if (!c) return;
-  const d = document.createElement('div'); d.style.cssText = `width:${100*c/live.length}%;background:${col(s)}`; track.appendChild(d);
+  const d = document.createElement('div'); d.style.cssText = `width:${100 * c / live.length}%;background:${col(s)}`; track.appendChild(d);
 });
-document.getElementById('plbl').textContent = `${cnt('done')} / ${live.length} live nodes done · ${nodes.filter(n => CLOSED.has(n.status)).length} pruned/skipped · checklist ${accDone}/${ACC.length}`;
-document.getElementById('chips').innerHTML = ['todo','ready','doing','done','blocked','pruned','skipped']
-  .map(s => `<span class="chip"><i style="background:${col(s)}"></i>${s} ${nodes.filter(n=>n.status===s).length}</span>`).join('') +
-  (READY.size ? `<span class="chip" style="background:#e3eefc">startable: ${[...READY].join(', ')}</span>` : '');
-if (DATA.errors.length || DATA.warnings.length) {
+document.getElementById('plbl').textContent = `${cnt('done')} / ${live.length} live nodes done · ${nodes.length - live.length - (nodes.some(n => n.kind === 'goal') ? 1 : 0)} pruned/skipped · checklist ${accDone}/${ACC.length}`;
+document.getElementById('chips').innerHTML =
+  (NEEDS.length ? `<span class="chip you">needs you: ${NEEDS.length}</span>` : '') +
+  ['todo', 'ready', 'doing', 'done', 'blocked'].map(s => `<span class="chip"><i style="background:${col(s)}"></i>${s} ${cnt(s)}</span>`).join('') +
+  (READY.size ? `<span class="chip" style="background:#e3eefc">startable: ${[...READY].map(esc).join(', ')}</span>` : '');
+if (arr(DATA.errors).length || arr(DATA.warnings).length) {
   const box = document.getElementById('issues'); box.style.display = 'block';
-  box.innerHTML = DATA.errors.map(e => `<div class="e">✖ ${esc(e)}</div>`).join('') + DATA.warnings.map(w => `<div>⚠ ${esc(w)}</div>`).join('');
+  box.innerHTML = arr(DATA.errors).map(e => `<div class="e">✖ ${esc(e)}</div>`).join('') + arr(DATA.warnings).map(w => `<div>⚠ ${esc(w)}</div>`).join('');
 }
 
-// ---------- layout (left → right tidy tree)
-const W = 230, H = 56, DX = 290, DY = 76;
-const root = nodes.find(n => !n.parent);
+// ---------- layout (left → right tidy tree; every root, including detached parts)
+const W = 240, H = 64, DX = 300, DY = 84;
 const order = { true: 0, inconclusive: 1, false: 2 };
-const pos = {}; let leaf = 0;
+const pos = {}; let leaf = 0; const placed = new Set();
 function lay(id, depth) {
-  const ch = (kids[id] || []).slice().sort((a, b) => (order[by[a].branch] ?? 5) - (order[by[b].branch] ?? 5));
+  if (placed.has(id)) return; placed.add(id);
+  const ch = (kids[id] || []).filter(c => !placed.has(c)).sort((a, b) => (order[by[a].branch] ?? 5) - (order[by[b].branch] ?? 5));
   if (!ch.length) { pos[id] = { x: depth * DX, y: leaf++ * DY }; return; }
   ch.forEach(c => lay(c, depth + 1));
-  const ys = ch.map(c => pos[c].y);
-  pos[id] = { x: depth * DX, y: (Math.min(...ys) + Math.max(...ys)) / 2 };
+  const ys = ch.map(c => pos[c] && pos[c].y).filter(y => y !== undefined);
+  pos[id] = { x: depth * DX, y: ys.length ? (Math.min(...ys) + Math.max(...ys)) / 2 : leaf++ * DY };
 }
-if (root) lay(root.id, 0);
+nodes.filter(n => !n.parent || !by[n.parent]).forEach(n => { lay(n.id, 0); leaf++; });
+nodes.forEach(n => { if (!placed.has(n.id)) { lay(n.id, 0); leaf++; } });   // cycles: still show them
 
 // ---------- draw
 const NS = 'http://www.w3.org/2000/svg', vp = document.getElementById('vp');
 const el = (t, a, p = vp) => { const e = document.createElementNS(NS, t); for (const k in a) e.setAttribute(k, a[k]); p.appendChild(e); return e; };
-const wrap = (s, n) => { s = String(s); if (s.length <= n) return [s]; const cut = s.lastIndexOf(' ', n); const i = cut > n * .5 ? cut : n; const r = s.slice(i).trim(); return [s.slice(0, i), r.length > n ? r.slice(0, n - 1) + '…' : r]; };
+const clip = (s, n) => { s = str(s); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+const wrap = (s, n) => { s = str(s); if (s.length <= n) return [s]; const cut = s.lastIndexOf(' ', n); const i = cut > n * .5 ? cut : n; return [s.slice(0, i), clip(s.slice(i).trim(), n)]; };
 nodes.forEach(n => {
   if (!n.parent || !pos[n.id] || !pos[n.parent]) return;
   const a = pos[n.parent], b = pos[n.id], x1 = a.x + W, y1 = a.y + H / 2, x2 = b.x, y2 = b.y + H / 2, mx = (x1 + x2) / 2;
-  el('path', { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, class: 'edge' + (CLOSED.has(n.status) ? ' pruned' : '') });
+  el('path', { d: `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`, class: 'edge' + (CLOSED.has(n.id) ? ' closed' : '') });
   if (n.branch) {
-    const c = col(n.branch) !== '#999' ? col(n.branch) : '#555';
-    const t = el('text', { x: x2 - 8, y: y2 - 6, 'text-anchor': 'end', class: 'blabel', fill: c }); t.textContent = n.branch;
+    const c = ['true', 'false', 'inconclusive'].includes(n.branch) ? col(n.branch) : '#555';
+    const t = el('text', { x: x2 - 8, y: y2 - 6, 'text-anchor': 'end', class: 'blabel', fill: c }); t.textContent = clip(n.branch, 16);
   }
 });
-nodes.forEach(n => (n.depends_on || []).forEach(d => {
+nodes.forEach(n => arr(n.depends_on).forEach(d => {
   if (!pos[d] || !pos[n.id]) return;
   const a = pos[d], b = pos[n.id];
-  el('path', { d: `M${a.x + W / 2},${a.y + H} C${a.x + W / 2},${a.y + H + 40} ${b.x + W / 2},${b.y - 40} ${b.x + W / 2},${b.y}`, class: 'dep' });
+  // route around cards: leave from the right edge of the prerequisite, enter the dependent from the left
+  let d;
+  if (b.x > a.x) {           // dependent is further right: right edge → left edge
+    const x1 = a.x + W, y1 = a.y + H * 0.75, x2 = b.x, y2 = b.y + H * 0.25, bend = Math.max(60, (x2 - x1) / 2);
+    d = `M${x1},${y1} C${x1 + bend},${y1} ${x2 - bend},${y2} ${x2},${y2}`;
+  } else {                   // same column or to the left: loop around the right side
+    const x1 = a.x + W, y1 = a.y + H * 0.7, x2 = b.x + W, y2 = b.y + H * 0.3, out = Math.max(a.x, b.x) + W + 50;
+    d = `M${x1},${y1} C${out},${y1} ${out},${y2} ${x2},${y2}`;
+  }
+  el('path', { d, class: 'dep', 'marker-end': 'url(#arr)' });
 }));
-let selected = null;
 nodes.forEach(n => {
   const p = pos[n.id]; if (!p) return;
-  const g = el('g', { class: `node ${n.status}${n.triage === 'skip' ? ' triage-skip' : ''}${READY.has(n.id) ? ' isready' : ''}`, transform: `translate(${p.x},${p.y})`, 'data-id': n.id });
-  const stroke = col(n.status), branching = n.kind === 'hypothesis' || n.kind === 'decision';
-  el('rect', { width: W, height: H, fill: n.status === 'done' ? '#f0faf4' : '#fff', stroke, rx: branching ? 18 : 8 }, g);
+  const g = el('g', { class: `node${CLOSED.has(n.id) ? ' closed' : ''}${READY.has(n.id) ? ' isready' : ''}`, transform: `translate(${p.x},${p.y})` });
+  g.dataset.id = n.id;
+  const st = str(n.status), stroke = col(st), branching = n.kind === 'hypothesis' || n.kind === 'decision';
+  el('rect', { class: 'box', width: W, height: H, fill: st === 'done' ? '#f0faf4' : '#fff', stroke, rx: branching ? 18 : 8 }, g);
   el('rect', { width: 6, height: H, fill: stroke, rx: 3 }, g);
-  const ic = el('text', { x: W - 12, y: 18, 'text-anchor': 'end', fill: col('mute'), style: 'font-size:13px;font-weight:700' }, g); ic.textContent = ICON[n.kind] || '';
-  const idt = el('text', { x: 14, y: 17, class: 'id' }, g); idt.textContent = `${n.id} · ${n.kind} · ${n.status}${n.triage ? ' · ' + n.triage : ''}${n.owner ? ' · ' + n.owner : ''}`;
-  wrap(n.title, 30).forEach((line, i) => { const t = el('text', { x: 14, y: 34 + i * 15 }, g); t.textContent = line; });
+  const ic = el('text', { x: W - 10, y: 17, 'text-anchor': 'end', fill: col('mute'), style: 'font-size:13px;font-weight:700' }, g); ic.textContent = ICON[n.kind] || '';
+  const meta = [n.id, n.kind, st, n.triage, n.owner].filter(Boolean).join(' · ');
+  const idt = el('text', { x: 14, y: 17, class: 'id' }, g); idt.textContent = clip(meta, 34);
+  wrap(n.title, 31).forEach((line, i) => { const t = el('text', { x: 14, y: 34 + i * 14 }, g); t.textContent = line; });
   const v = n.result && n.result.verdict;
-  if (v) { const t = el('text', { x: W - 12, y: H - 8, 'text-anchor': 'end', class: 'blabel', fill: col(v) !== '#999' ? col(v) : '#555' }, g); t.textContent = '→ ' + v; }
+  if (v) { const t = el('text', { x: W - 10, y: H - 6, 'text-anchor': 'end', class: 'blabel', fill: ['true', 'false', 'inconclusive'].includes(v) ? col(v) : '#555' }, g); t.textContent = '→ ' + clip(v, 18); }
   g.style.cursor = 'pointer';
   g.addEventListener('click', ev => { ev.stopPropagation(); show(n.id); });
 });
+if (!nodes.length) document.getElementById('empty').style.display = 'flex';
 
 // ---------- side panel
 const side = document.getElementById('side');
-const link = s => /^[a-z]+:\/\//.test(s) || /\.[a-z0-9]{1,5}$/i.test(s) || s.endsWith('/') ? `<a href="${esc(s)}" target="_blank">${esc(s)}</a>` : esc(s);
+function bindGo(root) { root.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); tab('tree'); show(a.dataset.go); }); }
 function show(id) {
-  const n = by[id]; selected = id;
+  const n = by[id]; if (!n) return;
+  store.sset('hypotree-sel', id);
   document.querySelectorAll('.node').forEach(g => g.classList.toggle('sel', g.dataset.id === id));
-  const r = n.result || {}, row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
-  const ch = (kids[id] || []).map(c => `<a href="#" data-go="${c}">${c}</a>${by[c].branch ? ' (' + esc(by[c].branch) + ')' : ''}`).join(', ');
+  const r = (n.result && typeof n.result === 'object') ? n.result : {}, row = (k, v) => v ? `<dt>${k}</dt><dd>${v}</dd>` : '';
+  const ch = (kids[id] || []).map(c => goLink(c) + (by[c].branch ? ' (' + esc(by[c].branch) + ')' : '')).join(', ');
+  const vc = ['true', 'false', 'inconclusive'].includes(r.verdict) ? col(r.verdict) : 'inherit';
   side.innerHTML = `<button class="close">×</button><h2>${esc(n.id)} — ${esc(n.title)}</h2>
-   <div class="meta"><span class="chip">${esc(n.kind)}</span><span class="chip"><i style="background:${col(n.status)}"></i>${esc(n.status)}</span>
+   <div class="meta"><span class="chip">${esc(n.kind)}</span><span class="chip"><i style="background:${col(str(n.status))}"></i>${esc(n.status)}</span>
    ${n.owner ? `<span class="chip">owner: ${esc(n.owner)}</span>` : ''}${n.triage ? `<span class="chip">triage: ${esc(n.triage)}</span>` : ''}
-   ${READY.has(id) ? '<span class="chip" style="background:#e3eefc">startable now</span>' : ''}</div>
+   ${READY.has(id) ? '<span class="chip" style="background:#e3eefc">startable now</span>' : ''}${CLOSED.has(id) ? '<span class="chip">closed branch</span>' : ''}</div>
    <dl>${row('Branch', esc(n.branch))}${row('Claim', esc(n.claim))}${row('Test', esc(n.test))}${row('Pass if', esc(n.pass))}${row('Fail if', esc(n.fail))}
-   ${row('Options', esc((n.options || []).join(' · ')))}
-   ${r.verdict ? `<dt>Verdict</dt><dd class="verdict" style="color:${col(r.verdict) !== '#999' ? col(r.verdict) : 'inherit'}">${esc(r.verdict)}</dd>` : ''}
-   ${row('Result', esc(r.summary))}${row('Evidence', (r.evidence || []).map(link).join('<br>'))}
-   ${row('Brief', n.problem ? link(n.problem + '/BRIEF.md') : '')}${row('Depends on', esc((n.depends_on || []).join(', ')))}
-   ${row('Covers', esc((n.covers || []).join(', ')))}${row('Children', ch)}${row('Note', esc(n.note))}</dl>`;
+   ${row('Options', arr(n.options).map(esc).join(' · '))}
+   ${r.verdict ? `<dt>Verdict</dt><dd class="verdict" style="color:${vc}">${esc(r.verdict)}</dd>` : ''}
+   ${row('Result', esc(r.summary))}${row('Evidence', arr(r.evidence).map(link).join('<br>'))}
+   ${row('Brief', n.problem ? link(str(n.problem) + '/BRIEF.md') : '')}${row('Depends on', arr(n.depends_on).map(goLink).join(', '))}
+   ${row('Covers', arr(n.covers).map(esc).join(', '))}${row('Children', ch)}${row('Note', esc(n.note))}</dl>`;
   side.classList.add('open');
-  side.querySelector('.close').onclick = () => { side.classList.remove('open'); document.querySelectorAll('.node').forEach(g => g.classList.remove('sel')); };
-  side.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); show(a.dataset.go); });
-  history.replaceState(null, '', '#' + id);
+  side.querySelector('.close').onclick = () => { side.classList.remove('open'); store.sset('hypotree-sel', ''); document.querySelectorAll('.node').forEach(g => g.classList.remove('sel')); };
+  bindGo(side);
 }
 
 // ---------- acceptance checklist panel
+function coverMap() { const cov = {}; nodes.forEach(n => { if (!CLOSED.has(n.id)) arr(n.covers).forEach(c => (cov[c] ||= []).push(n.id)); }); return cov; }
 function showChecklist() {
+  store.sset('hypotree-sel', '#checklist');
   document.querySelectorAll('.node').forEach(g => g.classList.remove('sel'));
-  const cov = {}; nodes.forEach(n => (n.covers || []).forEach(c => (cov[c] ||= []).push(n.id)));
+  const cov = coverMap();
   side.innerHTML = `<button class="close">×</button><h2>Acceptance checklist</h2>
    <div class="meta"><span class="chip">${accDone} / ${ACC.length} passed or waived</span></div>` +
-   (ACC.length ? ACC.map(c => { const st = c.status || 'open';
-     return `<div class="acc"><b>${esc(c.id)}</b><span class="chip"><i style="background:${col(st)}"></i>${esc(st)}</span>
+    (ACC.length ? ACC.map(c => {
+      const st = str(c.status || 'open');
+      return `<div class="acc"><b>${esc(c.id)}</b><span class="chip"><i style="background:${col(st)}"></i>${esc(st)}</span>
        <div>${esc(c.criterion)}</div><dl><dt>Verify</dt><dd>${esc(c.verify)}</dd>
        ${c.verifier ? `<dt>Verifier</dt><dd>${esc(c.verifier)}</dd>` : ''}
-       <dt>Covered by</dt><dd>${(cov[c.id] || []).map(i => `<a href="#" data-go="${i}">${i}</a>`).join(', ') || '<b style="color:var(--fail)">not covered</b>'}</dd>
-       ${(c.evidence || []).length ? `<dt>Evidence</dt><dd>${c.evidence.map(link).join('<br>')}</dd>` : ''}
-       ${c.note ? `<dt>Note</dt><dd>${esc(c.note)}</dd>` : ''}</dl></div>`; }).join('')
-   : '<p>No checklist yet. Write it in Phase 0, before solving anything.</p>');
+       <dt>Covered by</dt><dd>${(cov[c.id] || []).map(goLink).join(', ') || '<b style="color:var(--fail)">not covered</b>'}</dd>
+       ${arr(c.evidence).length ? `<dt>Evidence</dt><dd>${arr(c.evidence).map(link).join('<br>')}</dd>` : ''}
+       ${c.note ? `<dt>Note</dt><dd>${esc(c.note)}</dd>` : ''}</dl></div>`;
+    }).join('') : '<p>No checklist yet. Write it in Phase 0, before solving anything.</p>');
   side.classList.add('open');
-  side.querySelector('.close').onclick = () => side.classList.remove('open');
-  side.querySelectorAll('[data-go]').forEach(a => a.onclick = e => { e.preventDefault(); show(a.dataset.go); });
-  history.replaceState(null, '', '#checklist');
+  side.querySelector('.close').onclick = () => { side.classList.remove('open'); store.sset('hypotree-sel', ''); };
+  bindGo(side);
 }
-document.getElementById('chk').onclick = showChecklist;
+document.getElementById('chk').onclick = () => { tab('tree'); showChecklist(); };
 
-// ---------- overview tab
+// ---------- minimal markdown (escape first; code spans and links are protected from emphasis rules)
 const DOCS = DATA.docs || {};
 function inline(t) {
-  return esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
-    .replace(/_([^_]+)_/g, '<i>$1</i>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+  const keep = [];
+  const hold = h => { keep.push(h); return `\u0000${keep.length - 1}\u0000`; };
+  let s = str(t).replace(/`([^`]+)`/g, (_, c) => hold('<code>' + esc(c) + '</code>'));
+  s = s.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, txt, url) => { const h = safeHref(url); return hold(h ? `<a href="${esc(h)}" target="_blank" rel="noopener">${esc(txt)}</a>` : esc(txt)); });
+  s = esc(s).replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>').replace(/(^|[\s(])_([^_\s][^_]*?)_(?=[\s.,;:!?)]|$)/g, '$1<i>$2</i>');
+  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[+i]);
 }
 function md(src) {
-  const out = []; let list = false, table = null;
-  const flush = () => { if (list) { out.push('</ul>'); list = false; } if (table) { out.push('<table>' + table.join('') + '</table>'); table = null; } };
-  for (const raw of String(src || '').split('\n')) {
-    const l = raw.trimEnd();
+  const out = []; let list = null, table = null, fence = null;
+  const closeList = () => { if (list) { out.push(`</${list}>`); list = null; } };
+  const closeTable = () => { if (table) { out.push('<table>' + table.join('') + '</table>'); table = null; } };
+  for (const raw of str(src).split('\n')) {
+    const l = raw.replace(/\s+$/, '');
+    if (fence !== null) { if (/^\s*```/.test(l)) { out.push('<pre>' + esc(fence.join('\n')) + '</pre>'); fence = null; } else fence.push(raw); continue; }
+    if (/^\s*```/.test(l)) { closeList(); closeTable(); fence = []; continue; }
+    if (/^\s*<!--.*-->\s*$/.test(l)) continue;
     if (/^\s*\|/.test(l)) {
+      closeList();
       if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) continue;
-      const cells = l.trim().replace(/^\||\|$/g, '').split('|').map(c => inline(c.trim()));
-      if (!table) { if (list) { out.push('</ul>'); list = false; } table = ['<tr>' + cells.map(c => '<th>' + c + '</th>').join('') + '</tr>']; }
+      const cells = l.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => inline(c.trim().replace(/\\\|/g, '|')));
+      if (!table) table = ['<tr>' + cells.map(c => '<th>' + c + '</th>').join('') + '</tr>'];
       else table.push('<tr>' + cells.map(c => '<td>' + c + '</td>').join('') + '</tr>');
       continue;
     }
-    if (table) { out.push('<table>' + table.join('') + '</table>'); table = null; }
-    const m = l.match(/^\s*[-*] (.*)/);
-    if (m) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(m[1].replace(/^\[ \] /, '☐ ').replace(/^\[x\] /i, '☑ ')) + '</li>'); continue; }
-    flush();
+    closeTable();
+    const ul = l.match(/^\s*[-*] (.*)/), ol = l.match(/^\s*\d+[.)] (.*)/);
+    if (ul || ol) {
+      const want = ul ? 'ul' : 'ol'; if (list !== want) { closeList(); out.push(`<${want}>`); list = want; }
+      const body = (ul || ol)[1].replace(/^\[ \] /, '☐ ').replace(/^\[x\] /i, '☑ ');
+      out.push('<li>' + inline(body) + '</li>'); continue;
+    }
+    closeList();
     if (/^#{3,6} /.test(l)) out.push('<h4>' + inline(l.replace(/^#+ /, '')) + '</h4>');
-    else if (/^> /.test(l)) out.push('<blockquote>' + inline(l.slice(2)) + '</blockquote>');
+    else if (/^> ?/.test(l)) out.push('<blockquote>' + inline(l.replace(/^> ?/, '')) + '</blockquote>');
     else if (l.trim()) out.push('<p>' + inline(l) + '</p>');
   }
-  flush(); return out.join('');
+  if (fence !== null) out.push('<pre>' + esc(fence.join('\n')) + '</pre>');
+  closeList(); closeTable(); return out.join('');
 }
+// split by "## " headings, ignoring headings inside code fences
 function sections(src) {
-  const o = {}; let cur = '_head'; o[cur] = [];
-  for (const l of String(src || '').split('\n')) { const m = l.match(/^## (.*)/); if (m) { cur = m[1].trim().toLowerCase(); o[cur] = []; } else (o[cur] ||= []).push(l); }
+  const o = { _head: [] }; let cur = '_head', inFence = false;
+  for (const l of str(src).split('\n')) {
+    if (/^\s*```/.test(l)) inFence = !inFence;
+    const m = !inFence && l.match(/^## (.*)/);
+    if (m) { cur = m[1].trim().toLowerCase(); o[cur] = []; } else (o[cur] ||= []).push(l);
+  }
   for (const k in o) o[k] = o[k].join('\n').trim(); return o;
 }
-function isPlaceholder(t) {
-  const lines = String(t || '').split('\n').map(l => l.trim());
-  // drop tables that have no data rows (header + separator only)
-  const keep = []; for (let i = 0; i < lines.length; i++) {
-    if (lines[i].startsWith('|')) { let j = i; const blk = []; while (j < lines.length && lines[j].startsWith('|')) blk.push(lines[j++]);
+// drop template scaffolding: italic instruction lines, empty bullets ("- Budget:"), header-only tables, comments
+function substance(t) {
+  const lines = str(t).split('\n'), keep = [];
+  for (let i = 0; i < lines.length; i++) {
+    const x = lines[i].trim();
+    if (x.startsWith('|')) {
+      const blk = []; let j = i; while (j < lines.length && lines[j].trim().startsWith('|')) blk.push(lines[j++].trim());
       const data = blk.filter(r => !/^\|[\s:|-]+\|$/.test(r)).slice(1).filter(r => r.replace(/[|\s]/g, '').length);
-      if (data.length) keep.push(...blk); i = j - 1; } else keep.push(lines[i]); }
-  return !keep.some(x => x && x !== '-' && !/^-\s*[^:]{1,40}:\s*$/.test(x) && !/^_.*_$/.test(x));
+      if (data.length) keep.push(...blk); i = j - 1; continue;
+    }
+    if (!x || x === '-' || /^[-*]\s*[^:]{1,40}:\s*$/.test(x) || /^_.*_$/.test(x) || /^<!--.*-->$/.test(x)) { if (!x) keep.push(''); continue; }
+    keep.push(lines[i]);
+  }
+  return keep.join('\n').trim();
 }
-const card = (title, body, wide) => `<div class="card${wide ? ' wide' : ''}"><h3>${title}</h3>${body || '<div class="empty">nothing yet</div>'}</div>`;
+const card = (title, body, cls) => `<div class="card${cls ? ' ' + cls : ''}"><h3>${title}</h3>${body || '<div class="empty">nothing yet</div>'}</div>`;
 const PH = ['Frame + checklist', 'Decompose', 'Triage', 'Plan tree', 'Execute', 'Verify', 'Close'];
 function overview() {
-  const P = sections(DOCS.problem), Hm = sections(DOCS.human), L = DOCS.log || '';
+  const P = sections(DOCS.problem), Hm = sections(DOCS.human), L = str(DOCS.log);
   const ph = Number.isInteger(T.phase) ? T.phase : null;
   const SZ = { S: 'S · small (one proposal, light checks)', M: 'M · medium (standard gates)', L: 'L · large (all gates, budgets, full falsification)' };
-  const sizeLine = T.size ? `<p class="sub">Size: <b>${esc(SZ[T.size] || T.size)}</b></p>` : '';
+  const sizeLine = `<p class="sub">Size: <b>${T.size ? esc(SZ[T.size] || T.size) : 'not set yet'}</b>${by.G && by.G.status === 'stopped' ? ' · <b>stopped</b>: ' + esc(by.G.note) : ''}</p>`;
   const steps = sizeLine + '<div class="steps">' + PH.map((n, i) => `<span class="${ph === null ? '' : i < ph ? 'done' : i === ph ? 'cur' : ''}">${i}. ${n}</span>`).join('') + '</div>';
-  const summary = (P._head || '').split('\n').filter(l => l.startsWith('>')).join('\n');
+  const summary = str(P._head).split('\n').filter(l => l.startsWith('>')).join('\n');
   const pick = k => Object.keys(P).find(x => x.startsWith(k));
-  // overview shows only the substance: list items with content and table rows; template prose is dropped
-  const sec = k => { const key = pick(k); if (!key) return '';
-    const t = P[key].split('\n').filter(l => { const x = l.trim(); return (x.startsWith('|') || /^[-*] /.test(x)) && !/^[-*]\s*[^:]{1,40}:\s*$/.test(x) && x !== '-'; }).join('\n');
-    return isPlaceholder(t) ? '' : '<div class="md">' + md(t) + '</div>'; };
+  const sec = k => { const key = pick(k); const t = key ? substance(P[key]) : ''; return t ? '<div class="md">' + md(t) + '</div>' : ''; };
   const tri = k => nodes.filter(n => n.triage === k);
-  const triList = k => tri(k).length ? '<ul class="list">' + tri(k).map(n => `<li><a href="#" data-go="${n.id}">${n.id}</a> ${esc(n.title)} <span class="sub">${esc(n.status)}${k === 'skip' && n.note ? ' — ' + esc(n.note) : ''}</span></li>`).join('') + '</ul>' : '<div class="empty">none</div>';
-  const promptsKey = Object.keys(Hm).find(x => x.startsWith('prompts')), insKey = Object.keys(Hm).find(x => x.startsWith('human insights')), roleKey = Object.keys(Hm).find(x => x.startsWith('role'));
-  const openQ = (Hm[promptsKey] || '').split('\n').filter(l => /^\s*- \[ \] Q\d/.test(l));
-  const ins = (Hm[insKey] || '').split(/\n(?=### )/).filter(b => /^### H\d/.test(b) && b.split('\n').slice(1).join('').replace(/[-\s]/g, ''))
-    .map(b => { const [h, ...r] = b.split('\n'); return `<li><b>${inline(h.replace(/^### /, ''))}</b> ${inline(r.join(' ').replace(/^\s*-\s*/, '').slice(0, 220))}</li>`; });
+  const nl = (n, extra) => `<li>${goLink(n.id)} ${esc(n.title)}${extra ? ' <span class="sub">' + extra + '</span>' : ''}</li>`;
+  const triList = k => tri(k).length ? '<ul class="list">' + tri(k).map(n => nl(n, esc(n.status) + (k === 'skip' && n.note ? ' — ' + esc(n.note) : ''))).join('') + '</ul>' : '<div class="empty">none</div>';
+  const hk = k => Object.keys(Hm).find(x => x.startsWith(k));
+  const ins = str(Hm[hk('human insights')]).split(/\n(?=### )/).filter(b => /^### H\d/.test(b) && substance(b.split('\n').slice(1).join('\n')))
+    .map(b => { const [h, ...r] = b.split('\n'); return `<li><b>${inline(h.replace(/^### /, ''))}</b> ${inline(substance(r.join('\n')).replace(/^\s*[-*]\s*/, '').replace(/\n\s*[-*]?\s*/g, ' ').slice(0, 240))}</li>`; });
+  const roleTbl = substance(str(Hm[hk('role')]).split('\n').filter(l => /^\s*\|/.test(l)).join('\n'));
   const logBlocks = L.split(/\n(?=## )/).filter(b => b.startsWith('## ')).slice(0, 3);
   const blocked = nodes.filter(n => n.status === 'blocked'), doing = nodes.filter(n => n.status === 'doing' && n.kind !== 'goal');
-  const nlist = arr => arr.length ? '<ul class="list">' + arr.map(n => `<li><a href="#" data-go="${n.id}">${n.id}</a> ${esc(n.title)}${n.note ? ' <span class="sub">— ' + esc(n.note) + '</span>' : ''}</li>`).join('') + '</ul>' : '<div class="empty">none</div>';
+  const nlist = a => a.length ? '<ul class="list">' + a.map(n => nl(n, n.note ? '— ' + esc(n.note) : '')).join('') + '</ul>' : '<div class="empty">none</div>';
   const accOpen = ACC.filter(c => (c.status || 'open') === 'open' || c.status === 'fail');
+  const UV = arr(DATA.unverified);
   document.getElementById('overview').innerHTML = '<div class="grid">' +
-    card('Problem', `<div class="md"><p><b>${esc(T.title || '')}</b></p><p>Goal: ${esc(T.goal || '')}</p>${md(summary)}</div>${steps}`, true) +
+    card('Problem', `<div class="md"><p><b>${esc(T.title)}</b></p><p>Goal: ${esc(T.goal)}</p>${md(summary)}</div>${steps}`, 'wide') +
+    (NEEDS.length ? card('Needs you', '<ul class="list">' + NEEDS.map(x => `<li><span class="chip you">${esc(arr(x)[0])}</span> ${inline(arr(x)[1])}</li>`).join('') + '</ul>', 'alert') : '') +
     card('Progress', `<div class="kv"><div><div class="big">${cnt('done')}/${live.length}</div><div class="sub">live nodes done</div></div>
       <div><div class="big">${accDone}/${ACC.length}</div><div class="sub">checklist passed/waived</div></div>
       <div><div class="big">${READY.size}</div><div class="sub">startable now</div></div><div><div class="big">${blocked.length}</div><div class="sub">blocked</div></div></div>
-      <h4>In progress</h4>${nlist(doing)}<h4>Startable now</h4>${nlist([...READY].map(i => by[i]))}<h4>Blocked</h4>${nlist(blocked)}`) +
-    card('Acceptance checklist', ACC.length ? `<p class="sub">${accOpen.length} open or failing — <a href="#" id="openchk">open full checklist</a></p><ul class="list">` +
-      ACC.map(c => `<li><span class="chip"><i style="background:${col(c.status || 'open')}"></i>${esc(c.status || 'open')}</span> <b>${esc(c.id)}</b> ${esc(c.criterion)}</li>`).join('') + '</ul>' : '') +
-    card('Definition — constraints', sec('constraints')) +
+      <h4>In progress</h4>${nlist(doing)}<h4>Startable now</h4>${nlist([...READY].map(i => by[i]).filter(Boolean))}<h4>Blocked</h4>${nlist(blocked)}`) +
+    card('Acceptance checklist', ACC.length ? `<p class="sub">${accOpen.length} open or failing · <a href="#" id="openchk">open full checklist</a></p><ul class="list">` +
+      ACC.map(c => `<li><span class="chip"><i style="background:${col(str(c.status || 'open'))}"></i>${esc(c.status || 'open')}</span> <b>${esc(c.id)}</b> ${esc(c.criterion)}</li>`).join('') + '</ul>' : '') +
     card('Definition — key concepts', sec('key concepts')) +
+    card('Definition — constraints', sec('constraints')) +
     card('Unknowns', sec('unknowns')) +
     card('Triage', `<h4>Now</h4>${triList('now')}<h4>Later</h4>${triList('later')}<h4>Skip (risk accepted)</h4>${triList('skip')}`) +
-    card('Human — open prompts', openQ.length ? `<div class="md">${md(openQ.join('\n'))}</div>` : '') +
     card('Human — insights', ins.length ? '<ul class="list">' + ins.join('') + '</ul>' : '') +
-    card('Role split', roleKey && !isPlaceholder(Hm[roleKey].split('\n').filter(l => /^\|/.test(l)).join('\n')) ? `<div class="md">${md(Hm[roleKey].split('\n').filter(l => /^\|/.test(l)).join('\n'))}</div>` : '') +
-    card('Recent log', logBlocks.length ? `<div class="md">${md(logBlocks.join('\n').replace(/^## /gm, '### '))}</div>` : '', true) +
+    card('Role split', roleTbl ? `<div class="md">${md(roleTbl)}</div>` : '') +
+    (UV.length ? card('Unverified mentions', '<ul class="list">' + UV.map(x => `<li>${esc(arr(x)[0])}: ${esc(arr(x)[1])}</li>`).join('') + '</ul><p class="sub">Resolve, or list them in the closing summary.</p>') : '') +
+    card('Recent log', logBlocks.length ? `<div class="md">${md(logBlocks.join('\n').replace(/^## /gm, '### '))}</div>` : '', 'wide') +
     '</div>';
-  document.querySelectorAll('#overview [data-go]').forEach(a => a.onclick = e => { e.preventDefault(); tab('tree'); show(a.dataset.go); });
+  bindGo(document.getElementById('overview'));
   const oc = document.getElementById('openchk'); if (oc) oc.onclick = e => { e.preventDefault(); tab('tree'); showChecklist(); };
 }
 function tab(t) {
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.getElementById('overview').style.display = t === 'overview' ? 'block' : 'none';
   document.getElementById('treeview').style.display = t === 'tree' ? 'flex' : 'none';
-  localStorage.setItem('hypotree-tab', t);
-  if (t === 'tree') requestAnimationFrame(fit);
+  store.set('hypotree-tab', t);
+  if (t === 'tree' && !restoredView) requestAnimationFrame(fit);
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dataset.tab));
 overview();
 
-// ---------- pan / zoom
-const svg = document.getElementById('svg'); let view = { x: 0, y: 0, k: 1 };
-const apply = () => vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
+// ---------- pan / zoom (view survives auto-reload)
+const svg = document.getElementById('svg'); let view = { x: 0, y: 0, k: 1 }, restoredView = false;
+const apply = () => { vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`); store.sset('hypotree-view', JSON.stringify(view)); };
 function fit() {
-  if (!svg.clientWidth) return;
+  if (!svg.clientWidth || !nodes.length) return;
   const b = vp.getBBox(), w = svg.clientWidth, h = svg.clientHeight;
-  view.k = Math.min(1.2, (w - 40) / b.width, (h - 60) / b.height);
+  if (!b.width || !b.height) return;
+  view.k = Math.max(0.05, Math.min(1.2, (w - 40) / b.width, (h - 60) / b.height));
   view.x = (w - b.width * view.k) / 2 - b.x * view.k; view.y = (h - b.height * view.k) / 2 - b.y * view.k; apply();
 }
-svg.addEventListener('wheel', e => { e.preventDefault(); const f = Math.exp(-e.deltaY * .0015), r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
-  view.x = mx - (mx - view.x) * f; view.y = my - (my - view.y) * f; view.k *= f; apply(); }, { passive: false });
+svg.addEventListener('wheel', e => {
+  e.preventDefault(); const f = Math.exp(-e.deltaY * .0015), r = svg.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+  view.x = mx - (mx - view.x) * f; view.y = my - (my - view.y) * f; view.k *= f; apply();
+}, { passive: false });
 let drag = null;
 svg.addEventListener('mousedown', e => drag = { x: e.clientX - view.x, y: e.clientY - view.y });
 addEventListener('mousemove', e => { if (drag) { view.x = e.clientX - drag.x; view.y = e.clientY - drag.y; apply(); } });
 addEventListener('mouseup', () => drag = null);
-document.getElementById('fit').onclick = fit;
-addEventListener('resize', fit);
-const hash = location.hash.slice(1);
+document.getElementById('fit').onclick = () => { restoredView = false; fit(); };
+addEventListener('resize', () => { if (!restoredView) fit(); });
+
+const auto = document.getElementById('auto');
+auto.checked = store.get('hypotree-auto') === '1';
+auto.onchange = () => store.set('hypotree-auto', auto.checked ? '1' : '0');
+const hash = decodeURIComponent(location.hash.slice(1));
 if (hash === 'checklist') { tab('tree'); showChecklist(); }
 else if (hash && by[hash]) { tab('tree'); show(hash); }
-else tab(localStorage.getItem('hypotree-tab') || 'overview');
-
-// ---------- auto reload (picks up re-renders)
-const auto = document.getElementById('auto');
-auto.checked = localStorage.getItem('hypotree-auto') === '1';
-auto.onchange = () => localStorage.setItem('hypotree-auto', auto.checked ? '1' : '0');
+else {
+  tab(store.get('hypotree-tab') || 'overview');
+  if (auto.checked) {               // restore state after an auto-reload
+    try { const v = JSON.parse(store.sget('hypotree-view') || 'null'); if (v && isFinite(v.k)) { view = v; restoredView = true; apply(); } } catch (e) { }
+    const sel = store.sget('hypotree-sel');
+    if (sel === '#checklist') showChecklist(); else if (sel && by[sel]) show(sel);
+  }
+}
 setInterval(() => { if (auto.checked) location.reload(); }, 10000);
 </script>
 </body>

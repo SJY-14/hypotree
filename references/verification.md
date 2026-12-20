@@ -29,7 +29,7 @@ The checklist lives in `tree.json` → `acceptance`. `render` copies it to `CHEC
   - cost and lead time
   - whether it can be reproduced from the files alone
 - **Pick the verifier.** Prefer someone other than the one who did the work: the user, a different model, or a fresh subagent.
-- **Size.** Use 5–15 items for most problems. If you have more, group them; if you have fewer than 3, you are probably missing failure modes.
+- **Size.** Match the item count to the problem size (S: 3–5, M: 5–10, L: 10–15). If you have more, group them. If you have fewer than 3, you are probably missing failure modes.
 
 ### Rules
 - The checklist is **locked** at the end of Phase 0. If you need to change it, log the change and the reason in LOG.md. Never relax a criterion just to pass.
@@ -48,12 +48,16 @@ Models state wrong things fluently. Treat your own recall as a lead to follow up
 | Origin tag | Meaning | Can it close a checklist item? |
 |---|---|---|
 | `[measured]` | measured on the real thing; the log or photo is in `results/` | yes |
-| `[cited: …]` | a source that was **opened and read**, with URL or path, a short quote, and the access date | yes, after the reference check |
-| `[user-set]` | the user decided it | yes, as a requirement, not as a fact about the world |
+| `[cited: …]` | a source that was **opened and read**: URL or path, an exact quote with its conditions and footnotes, the access date; a saved copy under `results/sources/` when possible | yes, after the reference check |
+| `[simulated]` | output of a model, script, or simulation we ran | only for claims about the model itself; never as a measurement of the world |
+| `[user-set]` | a requirement or decision by the user | yes, as a requirement; never as a fact about the world |
+| `[user-reported]` | the user states something about the world ("the bus never drops below 11.5 V") | **no**, until it is measured or cited; ask whether it should be checked |
 | `[model knowledge — unverified]` | recalled, not checked | **no** |
 | `[estimate — no basis]` | a placeholder | **no** |
 
-### Reference check, for each fact the result depends on
+`hypotree.py status` counts the untagged-for-evidence mentions (`[model knowledge …]`, `[estimate …]`, `[user-reported …]`, `unconfirmed`) per file. From phase 5 on, `validate` warns about each one. Mentions written inside backticks, as in these docs, are not counted.
+
+### Reference check: for each fact the result depends on, including facts behind verdicts that pruned branches
 1. **Open the source.** Do not cite from memory. Check that the URL or document exists.
 2. **Confirm it says what you claim.** Copy the exact sentence or table row into the evidence.
 3. **Check the conditions.** Look at the version or date, units, test conditions, region or market, and AC vs DC or continuous vs peak.
@@ -62,7 +66,7 @@ Models state wrong things fluently. Treat your own recall as a lead to follow up
    - peer-reviewed papers
    - vendor pages
    - blog posts and forum answers, which serve only as leads
-5. **Cross-check important numbers** against a second independent source, or recompute them from the primary data.
+5. **Cross-check every load-bearing number**, meaning every number the conclusion depends on, against a second independent source or by recomputing it from primary data. Checking one sample number is not enough.
 6. **Where you could not check something, say so.** List it as `unconfirmed`, together with what would confirm it.
 
 ### Calculation checks
@@ -77,9 +81,17 @@ Models state wrong things fluently. Treat your own recall as a lead to follow up
 
 ## 3. Independent falsification
 
-These need a review by someone other than the producer:
+These steps need review by someone other than the producer. How much review each size needs is set in the size table in SKILL.md.
 - a verdict that prunes branches;
-- a step that is costly or cannot be undone;
+- a step that is costly or cannot be undone, at **every** size;
 - the final checklist pass.
 
-Give the reviewer the brief, the outputs, and the checklist, and ask: *"What here is wrong, unsupported, or physically impossible?"* Then check at least one of the reviewer's claims yourself, because reviewers hallucinate too.
+**Who reviews.** Prefer a **different model family**, or the user. A fresh subagent of the same model shares the same blind spots. Use one only when nothing else is available, and record that in `LOG.md`.
+
+**How.**
+- Give the reviewer the brief, the outputs, and the checklist.
+- Ask: *"What here is wrong, unsupported, or physically impossible?"*
+- The reviewer must **re-open the cited sources itself**. It must also challenge the brief's premises, not only the outputs.
+- Then check every load-bearing claim the reviewer makes, because reviewers hallucinate too.
+
+**Decisions.** Falsify the analysis you present before the user chooses. Don't put the user's choice itself up for review.

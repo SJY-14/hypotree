@@ -3,6 +3,7 @@
 - **Kind:** hypothesis
 - **Folder:** `{{FOLDER}}/`
 - **Write results to:** `{{FOLDER}}/results/`
+- **May also modify:** _none_
 - **Covers acceptance items:** {{COVERS}}
 
 This brief must stand on its own. Anyone who reads only this file should be able to run the test.
@@ -35,7 +36,7 @@ Copy the relevant `H#` entries from `HUMAN.md` here. Treat them as guidance; if 
 Files, data, and earlier results, with their paths.
 
 ## Sources and fact checks
-Open every source you rely on, and quote the exact text it says. Recalled facts are `[model knowledge — unverified]` until you have checked them.
+Open every source you rely on. Quote the exact text, with its conditions and footnotes, and save a copy under `results/sources/` when possible. Recalled facts are `[model knowledge — unverified]` until checked, and script or simulation output is `[simulated]`. Neither one decides the verdict on its own.
 
 ## Cost / time box
 Spend at most this much. If the limit is reached, stop and report "inconclusive" together with what you learned.
@@ -48,5 +49,5 @@ Spend at most this much. If the limit is reached, stop and report "inconclusive"
 
 ## Do not
 - Do not change the judging criteria after you see the data.
-- Do not edit files outside this folder.
+- Do not edit files outside this folder, except those listed under "May also modify".
 - Do not invent numbers or sources.

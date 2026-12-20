@@ -1,24 +1,17 @@
 # {{TITLE}}
 
-_Started {{DATE}}. Phase: 0 (frame)._
+<!-- The agent keeps the status blockquote below current. At close it states: what was solved, the checklist result, what is still unproven or waived, and which assumptions were wrong. Every line starts with ">" so the Overview tab shows it. -->
+> **Status:** Phase 0: framing.
 
-> **Status summary** (update at each phase gate and at close): _not started_
+_Started {{DATE}}._
 
 ## Goal
 {{GOAL}}
 
-## Acceptance checklist
-The checklist lives in `tree.json` → `acceptance`, and `render` copies it to `CHECKLIST.md`.
-- Write it in Phase 0, before solving anything.
-- Lock it at the gate.
-- Each item has a criterion, a verify method with the evidence it needs, and a verifier.
-
-See `references/verification.md`.
-
 ## Key concepts
-Define the terms, quantities, and mental models this problem uses, so everyone (and every subagent) means the same thing. Keep each one to a single line.
+_One line per term, quantity or mental model, so that the human, the agent and every subagent mean the same thing._
 
-| Concept | Meaning here | Source / origin |
+| Concept | Meaning here | Origin |
 |---|---|---|
 
 ## Constraints
@@ -29,28 +22,15 @@ Define the terms, quantities, and mental models this problem uses, so everyone (
 - Must not:
 
 ## Known facts
-Every fact gets one origin tag:
-- `[measured]`
-- `[cited: source, quote, date]`
-- `[user-set]`
-- `[model knowledge — unverified]`
-- `[estimate — no basis]`
-
-Only measured and cited facts count as evidence.
+_Tag every fact with its origin. Only `[measured]` and `[cited: source, quote, date]` count as evidence about the world. Other tags: `[simulated]`, `[user-set]` (a requirement), `[user-reported]`, `[model knowledge — unverified]`, `[estimate — no basis]`._
 
 -
 
 ## Unknowns
 -
 
-## Decomposition
-Chosen approach and why. The rejected alternatives go in LOG.md.
+## Approach
+_The chosen decomposition and why. Nodes, triage and plan live in `tree.json` (Overview / Tree tabs); rejected alternatives go in `LOG.md`._
 
-| ID | Kind | Subproblem | Covers | Folder |
-|---|---|---|---|---|
-
-## Triage
-For each node, decide what to do first and what to skip.
-
-| ID | Triage (now / later / skip) | Covers | Why; for skip, the risk accepted |
-|---|---|---|---|
+## Acceptance checklist
+_Lives in `tree.json` → `acceptance` (edit with `hypotree.py accept`) and is copied to `CHECKLIST.md`. Write it in Phase 0 and lock it at the gate._

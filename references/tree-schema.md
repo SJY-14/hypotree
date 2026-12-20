@@ -47,19 +47,19 @@ It drives the phase indicator in the Overview tab.
 
 | Field | Required | Meaning |
 |---|---|---|
-| `id` | yes | Stable ID. Problem nodes use `P01`, `P02`, … to match folder names. The root is usually `G` |
+| `id` | yes | Stable ID: starts with a letter; letters, digits, `-`, `_`, `.`; max 32 characters. Problem nodes use `P01`, `P02`, … to match folder names. The root is usually `G` |
 | `title` | yes | Short imperative or claim. Keep it under about 60 characters, because it is the label in the tree |
 | `kind` | yes | One of `goal`, `task`, `question`, `hypothesis`, `design`, `build`, `measure`, `decision`, `milestone` |
-| `status` | yes | One of `todo`, `ready`, `doing`, `done`, `blocked`, `pruned` (a branch that was not taken), `skipped` (dropped in triage) |
+| `status` | yes | One of `todo`, `ready`, `doing`, `done`, `blocked`, `pruned` (a branch that was not taken), `skipped` (dropped in triage); the root may also be `stopped` (closed without solving; needs a `note`). Descendants of a pruned or skipped node count as closed too |
 | `triage` | no | `now`, `later`, or `skip`. A `skip` node needs a `note` giving the reason and the risk accepted |
 | `covers` | no | IDs of the acceptance items this node serves |
 | `parent` | all but root | The tree edge |
-| `branch` | children of `hypothesis` / `decision` | For hypotheses: `true`, `false`, or `inconclusive`. For decisions: the option name |
+| `branch` | children of `hypothesis` / `decision` | Always a **string**. For hypotheses: `"true"`, `"false"`, or `"inconclusive"`. For decisions: an option name |
 | `depends_on` | no | List of IDs that must be `done` first. These are extra edges outside the tree, drawn dashed |
 | `owner` | no | `user`, `agent`, or `subagent` |
 | `problem` | no | Path of the problem folder, relative to the workspace |
 | `claim`, `test`, `pass`, `fail` | `hypothesis` | The falsifiable statement and how it is judged |
-| `options` | `decision` | List of option names. Children's `branch` values must come from this list |
+| `options` | `decision` | Required list of option names. Children's `branch` values and the verdict must come from this list |
 | `result.summary` | when `done` | One or two sentences |
 | `result.verdict` | `hypothesis` when `done` | `true`, `false`, or `inconclusive`. For a `decision`, the chosen option |
 | `result.evidence` | no | Paths or URLs |
@@ -92,15 +92,24 @@ It drives the phase indicator in the Overview tab.
 - Every acceptance item has a `criterion` and a `verify` method. A `pass` item has `evidence`. A `waived` item has a `note`.
 - Every `covers` ID exists. Every acceptance item is covered by at least one live node (a warning if not).
 - A `skip` or `skipped` node has a `note`. This is a warning.
-- **The root cannot be `done` while any acceptance item is `open` or `fail`.**
+- **The root cannot be `done`** while:
+  - the checklist is empty;
+  - any item is `open` or `fail`;
+  - any live node is unfinished.
+- A `stopped` root needs a `note`.
+- List fields (`depends_on`, `covers`, `options`, `evidence`) must be lists of strings. `verdict` must be a string.
+- Evidence must be an `http(s)` URL or a file path. Other schemes (`javascript:`, `data:` …) are rejected.
 
 ## Readiness (`ready`)
+
+Edit with `hypotree.py set / accept / meta` rather than by hand. These commands keep types right, prune untaken branches when a verdict is set, and re-render the view.
 
 A node is **startable** when all of the following hold:
 
 - its status is `todo` or `ready`, and its triage is not `skip`
 - every `depends_on` node is `done`
-- its parent is `done`, or its parent is a `goal` or `milestone` that is in progress
+- it is not inside a pruned or skipped branch
+- its parent is `done`, or its parent is a `goal` or `milestone` whose status is `doing` or `done`
 - if its parent is a hypothesis or decision, the parent has a verdict that matches this node's `branch`
 
 `ready` lists `now` nodes first. Startable nodes that do not depend on each other can run in parallel.

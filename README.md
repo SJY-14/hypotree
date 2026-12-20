@@ -29,7 +29,7 @@ hypotree gives an AI agent a fixed way to work **with** you, the way a good coll
 - **One folder per subproblem.** Each folder has a self-contained `BRIEF.md`, so it can go straight to a subagent.
 - **Triage like an engineer.** Every piece is marked `now`, `later`, or `skip`. Each skip states the risk you accept.
 - **A plan shaped like a tree.** Most nodes are plain tasks that get finished. Where something is genuinely unknown, a hypothesis or decision node branches on true / false / option. Branches that aren't taken stay visible.
-- **Anti-hallucination.** Every fact carries a tag: measured, cited (source opened and quoted), user-set, model knowledge (unverified), or estimate. Only measured and cited facts count as evidence. Key numbers are recomputed. Important results are falsified independently.
+- **Anti-hallucination.** Every fact carries an origin tag. Only facts that were **measured**, or **cited** from a source someone actually opened and quoted, count as evidence. These tags never close a checklist item: simulated, user-reported, model-knowledge, estimate. Every load-bearing number is recomputed. Important verdicts and every costly step get falsified independently, preferably by a different model family. `status` reports the unverified mentions left in each file.
 - **Live progress view.** `TREE.html` is one offline file with two tabs. **Overview** summarizes the whole effort on one page: the definition, key concepts, phase, progress, checklist, triage, your open prompts and insights, and recent decisions. **Tree** shows the branching plan with status, verdicts, and evidence links.
 
 ## How it works
@@ -67,17 +67,20 @@ git clone https://github.com/SJY-14/hypotree ~/.claude/skills/hypotree
 
 Then start a conversation with a problem, for example: *"Let's use hypotree on why our printed brackets crack at the boss."*
 
-The helper script needs only Python 3.8+ and no other packages:
+The helper script needs only Python 3.8+ and no packages. Agents call it by its full path, `<skill>/scripts/hypotree.py`:
 
 ```bash
-python3 scripts/hypotree.py init  ./my-problem --title "Brackets crack at the boss"
-python3 scripts/hypotree.py add   ./my-problem --id P01 --slug layer-adhesion \
-        --title "Cracks start at a layer line" --kind hypothesis --triage now --covers A1
-python3 scripts/hypotree.py validate ./my-problem   # tree, branches, verdicts, checklist coverage, closing rules
-python3 scripts/hypotree.py ready    ./my-problem   # what can start now (in parallel), "now" first
-python3 scripts/hypotree.py status   ./my-problem   # progress + open checklist items
-python3 scripts/hypotree.py render   ./my-problem   # writes TREE.html and CHECKLIST.md
+H=~/.claude/skills/hypotree/scripts/hypotree.py
+python3 $H init     ./hypotree/brackets --title "Brackets crack at the boss" --size M
+python3 $H accept   ./hypotree/brackets A1 criterion="No crack after 10k cycles at 50 N" verify="cycle rig log + photos" verifier=user
+python3 $H add      ./hypotree/brackets --id P01 --slug layer --title "Cracks start at a layer line" \
+                    --kind hypothesis --triage now --owner subagent
+python3 $H set      ./hypotree/brackets P01 status=done verdict=false summary="Origins in bulk (3/3)"   # prunes the 'true' branch
+python3 $H status   ./hypotree/brackets   # progress, open checklist items, what needs you, unverified mentions
+python3 $H ready    ./hypotree/brackets   # what can start now, in parallel
 ```
+
+`set`, `accept`, `meta`, and `add` save, validate, and re-render `TREE.html` and `CHECKLIST.md` on every call. Tests: `python3 -m unittest discover -s tests`.
 
 ## What's inside
 
@@ -91,7 +94,8 @@ python3 scripts/hypotree.py render   ./my-problem   # writes TREE.html and CHECK
 | `references/peer-protocol.md` | How to propose, disagree, and report as a peer |
 | `references/delegation.md` | Briefs, parallel subagents, verifying results |
 | `templates/` | `PROBLEM.md`, `HUMAN.md`, `BRIEF.md`, the hypothesis brief, `LOG.md` |
-| `scripts/hypotree.py` | `init` · `add` · `validate` · `ready` · `status` · `render` |
+| `scripts/hypotree.py` | `init` · `add` · `set` · `accept` · `meta` · `validate` · `ready` · `status` · `render` |
+| `tests/` | Standard-library unit tests (CI on Python 3.8–3.13) |
 | `assets/tree_template.html` | The offline tree viewer |
 
 ## Principles

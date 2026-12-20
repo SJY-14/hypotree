@@ -22,7 +22,7 @@ A hypothesis node is useful only if a result could prove it wrong, and only if e
 6. **Time box.** Set a cost limit. If you hit it, the verdict is `inconclusive`.
 
 ## Inconclusive is a real outcome
-Plan for it. Usually it leads to one of two things:
+Plan for it. If no `inconclusive` path is planned, the default is to stop and re-plan with the user. Usually it leads to one of two things:
 - a better test, which becomes a new hypothesis node with tighter criteria, or
 - a `decision` node: proceed under the assumption that the claim is true or false, and record the risk.
 
@@ -31,7 +31,7 @@ Plan for it. Usually it leads to one of two things:
 2. Calculation from verified ratings or datasheets, with the inputs cited
 3. A published measurement in a comparable setup
 4. An expert claim or a vendor claim
-5. An analogy or an estimate. Tag these `[estimate — no basis]`; they can never close a hypothesis alone.
+5. An analogy or an estimate. Tag these `[estimate — no basis]`. They cannot support a verdict at all. A `[simulated]` result only says what the model predicts.
 
 ## Common failure modes
 - A "complete" calculation that hides a fudge factor, such as `× 0.5` with no source. Read the actual formula, not just the conclusion.

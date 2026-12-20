@@ -9,6 +9,12 @@ Folder-per-problem exists so that any node can go to a fresh agent with nothing 
 - **Honest about uncertainty.** Tell the subagent to write `unconfirmed` rather than guess.
 - **Time-boxed.** Set a cost or time limit, and say what to return if the limit is hit.
 
+## Write scope
+A subagent writes inside its own problem folder. If the node delivers changes to the real system, such as code, CAD, firmware or a shared spec, list those exact paths in the brief under **"May also modify"**. Two parallel nodes must never list the same path. When results come back, the coordinator integrates them and records the integration as part of the node's evidence.
+
+## No subagents available?
+Work through `ready` nodes yourself, one at a time, using the same brief as your instructions. Independent falsification then has to come from another model or from the user; record which one you used.
+
 ## What to run in parallel
 `hypotree.py ready <dir>` lists startable nodes. Nodes in that list can run in parallel if:
 - neither one is in the other's `depends_on`, and
@@ -17,7 +23,7 @@ Folder-per-problem exists so that any node can go to a fresh agent with nothing 
 Keep the number of parallel workers within what the machine and the usage budget can carry.
 
 ## When results come back
-1. **Don't trust the self-report.** Open the evidence files. Check at least one key number against its source (`references/verification.md`). Check that every quoted source exists and says what the subagent claims it says.
+1. **Don't trust the self-report.** Open the evidence files. Check **every load-bearing number** against its source (`references/verification.md`). Check that every quoted source exists and says what the subagent claims it says.
 2. For important results, **falsify independently**: use a different model, or a fresh subagent that gets the brief and the outputs and is asked "what is wrong here?"
 3. Update `tree.json`: status, summary, evidence, and verdict. Prune the branches that were not taken. Then run `validate` and `render`.
 4. If the result changes the plan, go back to the user before starting the next nodes.

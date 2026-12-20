@@ -24,6 +24,8 @@ The agent's known weak spots should be stated plainly:
 Assign checks to cover these weak spots.
 
 ## In Phase 1: propose the split
+Keep it short: two or three lines, not a lecture. If `HUMAN.md` already holds a split from earlier work with the same person, reuse it and only note what changed.
+
 For each subproblem, or each aspect of the problem (framing, requirements, concept, detail design, verification), state:
 - who leads: the agent or the human;
 - why, in one line;
@@ -41,7 +43,8 @@ Bad: "Any thoughts on the design?"
 Good: "Q3 — Is the real problem *reducing warp* or *hiding warp from the customer*? Most of our nodes assume reducing it, but a hiding strategy (thicker base, chamfered edges) could skip four nodes. I lean toward reducing it, because of the tolerance spec, but you know the customer."
 
 ## Using HUMAN.md during the work
-- Re-read it at the start of every phase and before writing each brief. Copy the relevant `H#` entries into the brief, so that subagents see them.
+- Re-read it at the start of every phase and before writing each brief.
+- If a decision rests on an `H#` alone and on no evidence, say so in the result. The human may want it checked. Copy the relevant `H#` entries into the brief, so that subagents see them.
 - Cite entries as `[human H#]` wherever they shape a decision.
 - An insight is guidance, not a measurement. If evidence contradicts it, **raise it with the human**. Don't quietly override it, and don't quietly follow it.
 - When the agent notices it is outside its strengths, it adds a new prompt instead of guessing. Typical cases: a framing question, a taste call, or something about the physical world it cannot check.

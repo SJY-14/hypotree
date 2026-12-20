@@ -1,13 +1,22 @@
 #!/usr/bin/env python3
 """hypotree workspace tool. Uses only the Python standard library (3.8+).
 
-  hypotree.py init     <dir> --title "Problem" [--goal "Success in one line"] [--size S|M|L]
-  hypotree.py add      <dir> --id P01 --slug short-name --title "..." [--kind task] [--parent G] [--branch true]
-                       [--triage now] [--covers A1,A2]
+Create and inspect
+  hypotree.py init     <dir> --title "Problem" [--goal "..."] [--size S|M|L]
+  hypotree.py add      <dir> --id P01 --slug short-name --title "..." [--kind task] [--parent G]
+                       [--branch true] [--triage now] [--covers A1,A2] [--owner agent] [--options a,b] [--no-folder]
   hypotree.py validate <dir>
   hypotree.py ready    <dir>
-  hypotree.py render   <dir> [--out TREE.html]
   hypotree.py status   <dir>
+  hypotree.py render   <dir> [--out TREE.html]
+
+Update (each one saves tree.json, validates, and re-renders)
+  hypotree.py set      <dir> <NODE> key=value ...   e.g. status=done verdict=false summary="..." evidence=a.csv,b.png
+  hypotree.py accept   <dir> <A#>   key=value ...   e.g. criterion="..." verify="..." status=pass evidence=...
+  hypotree.py meta     <dir> key=value ...          e.g. phase=4 size=S goal="..."
+
+Setting a verdict on a hypothesis or decision prunes the children on the other branches automatically.
+List values are comma-separated. Use key+=value to append to a list.
 """
 import argparse
 import datetime as dt
@@ -16,18 +25,31 @@ import json
 import os
 import re
 import sys
+from collections import Counter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.path.dirname(HERE)
 TEMPLATES = os.path.join(SKILL, "templates")
+SCHEMA = "hypotree/1"
 
 KINDS = {"goal", "task", "question", "hypothesis", "design", "build", "measure", "decision", "milestone"}
-STATUSES = {"todo", "ready", "doing", "done", "blocked", "pruned", "skipped"}
+STATUSES = {"todo", "ready", "doing", "done", "blocked", "pruned", "skipped", "stopped"}
+OPEN = {"todo", "ready", "doing", "blocked"}
 TRIAGE = {"now", "later", "skip"}
+OWNERS = {"user", "agent", "subagent"}
 ACC_STATUSES = {"open", "pass", "fail", "waived"}
 CLOSED = {"pruned", "skipped"}
 HYP_BRANCHES = {"true", "false", "inconclusive"}
 BRANCHING = {"hypothesis", "decision"}
+ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,31}$")
+SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,48}$")
+LIST_FIELDS = {"depends_on", "covers", "options", "evidence"}
+NODE_KEYS = {"title", "kind", "status", "parent", "branch", "owner", "triage", "note", "problem",
+             "claim", "test", "pass", "fail", "summary", "verdict"} | LIST_FIELDS
+ACC_KEYS = {"criterion", "verify", "verifier", "status", "note", "evidence"}
+META_KEYS = {"title", "goal", "size", "phase"}
+# origin tags / words that mark something as not yet verified (backticked mentions are ignored)
+UNVERIFIED_RE = re.compile(r"(?<!`)(\[model knowledge[^\]]*\]|\[estimate[^\]]*\]|\[user-reported[^\]]*\]|\bunconfirmed\b)(?!`)")
 
 
 # ---------------------------------------------------------------- io helpers
@@ -44,14 +66,22 @@ def load(ws):
     if not os.path.exists(p):
         sys.exit(f"no tree.json in {ws} (run: hypotree.py init {ws} --title ...)")
     with open(p, encoding="utf-8") as f:
-        return json.load(f)
+        try:
+            tree = json.load(f)
+        except json.JSONDecodeError as e:
+            sys.exit(f"tree.json is not valid JSON: {e}")
+    if not isinstance(tree, dict) or not isinstance(tree.get("nodes"), list):
+        sys.exit("tree.json must be an object with a 'nodes' list")
+    return tree
 
 
 def save(ws, tree):
     tree["updated"] = now()
-    with open(tree_path(ws), "w", encoding="utf-8") as f:
+    tmp = tree_path(ws) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
         json.dump(tree, f, ensure_ascii=False, indent=2)
         f.write("\n")
+    os.replace(tmp, tree_path(ws))
 
 
 def fill(template_name, **kw):
@@ -72,105 +102,107 @@ def write_new(path, text):
     print(f"  create {path}")
 
 
-# ---------------------------------------------------------------- commands
-def cmd_init(a):
-    ws = a.dir
-    os.makedirs(os.path.join(ws, "problems"), exist_ok=True)
-    today = dt.date.today().isoformat()
-    goal = a.goal or "TBD: agree on success criteria in Phase 0"
-    write_new(os.path.join(ws, "PROBLEM.md"), fill("PROBLEM.md", TITLE=a.title, GOAL=goal, DATE=today))
-    write_new(os.path.join(ws, "LOG.md"), fill("LOG.md", TITLE=a.title, DATE=today))
-    write_new(os.path.join(ws, "HUMAN.md"), fill("HUMAN.md", TITLE=a.title, DATE=today))
-    if not os.path.exists(tree_path(ws)):
-        tree = {"schema": "hypotree/1", "title": a.title, "goal": goal, "updated": now(),
-                "size": a.size,
-                "phase": 0,
-                "acceptance": [],
-                "nodes": [{"id": "G", "title": goal[:60], "kind": "goal", "status": "doing"}]}
-        save(ws, tree)
-        print(f"  create {tree_path(ws)}")
-    cmd_render(argparse.Namespace(dir=ws, out="TREE.html", quiet=False))
+def split_list(v):
+    return [x.strip() for x in str(v).split(",") if x.strip()]
 
 
-def cmd_add(a):
-    ws = a.dir
-    tree = load(ws)
-    ids = {n["id"] for n in tree["nodes"]}
-    if not re.match(r"^[A-Za-z0-9_.-]+$", a.slug):
-        sys.exit("slug: letters, digits, - _ . only")
-    folder = f"problems/{a.id}-{a.slug}"
-    brief = "BRIEF_hypothesis.md" if a.kind == "hypothesis" else "BRIEF.md"
-    write_new(os.path.join(ws, folder, "BRIEF.md"),
-              fill(brief, ID=a.id, TITLE=a.title, KIND=a.kind, FOLDER=folder, COVERS=a.covers or "TBD"))
-    write_new(os.path.join(ws, folder, "NOTES.md"), f"# {a.id} notes\n")
-    os.makedirs(os.path.join(ws, folder, "results"), exist_ok=True)
-    keep = os.path.join(ws, folder, "results", ".gitkeep")
-    if not os.path.exists(keep):
-        open(keep, "w").close()
-    if a.id in ids:
-        print(f"  node {a.id} already in tree.json, not changed")
-        return
-    node = {"id": a.id, "title": a.title, "kind": a.kind, "status": "todo", "problem": folder}
-    if a.parent:
-        node["parent"] = a.parent
-    else:
-        node["parent"] = next((n["id"] for n in tree["nodes"] if "parent" not in n), "G")
-    if a.branch:
-        node["branch"] = a.branch
-    if a.owner:
-        node["owner"] = a.owner
-    if a.triage:
-        node["triage"] = a.triage
-    if a.covers:
-        node["covers"] = [c.strip() for c in a.covers.split(",") if c.strip()]
-    if a.kind == "hypothesis":
-        node.update(claim="", test="", pass_="", fail="")
-        node["pass"] = node.pop("pass_")
-    tree["nodes"].append(node)
-    save(ws, tree)
-    print(f"  node {a.id} added under {node['parent']}")
+def node_index(tree):
+    return {n["id"]: n for n in tree["nodes"] if isinstance(n, dict) and isinstance(n.get("id"), str)}
 
 
+def closed_set(tree):
+    """Nodes that are pruned/skipped/triaged skip, or sit under such a node."""
+    by = node_index(tree)
+    memo = {}
+
+    def closed(i, seen=()):
+        if i in memo:
+            return memo[i]
+        n = by.get(i, {})
+        r = n.get("status") in CLOSED or n.get("triage") == "skip"
+        p = n.get("parent")
+        if not r and p in by and p not in seen:
+            r = closed(p, seen + (i,))
+        memo[i] = r
+        return r
+
+    return {i for i in by if closed(i)}
+
+
+def is_safe_ref(ev):
+    """Evidence may be an http(s) URL or a path; never another scheme (javascript:, data:, ...)."""
+    if re.match(r"^https?://", ev, re.I):
+        return True
+    return not re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", ev) or re.match(r"^[A-Za-z]:[\\/]", ev)
+
+
+# ---------------------------------------------------------------- validation
 def check(tree, ws=None):
     """Return (errors, warnings)."""
     E, W = [], []
+    if tree.get("schema") not in (None, SCHEMA):
+        W.append(f"schema {tree.get('schema')!r} is not {SCHEMA!r}; this tool may misread it")
     nodes = tree.get("nodes", [])
     by = {}
-    for n in nodes:
+    for k, n in enumerate(nodes):
+        if not isinstance(n, dict):
+            E.append(f"nodes[{k}] is not an object")
+            continue
         i = n.get("id")
-        if not i:
-            E.append("node without id")
+        if not isinstance(i, str) or not ID_RE.match(i):
+            E.append(f"nodes[{k}]: id {i!r} must start with a letter and use only letters, digits, - _ . (max 32)")
             continue
         if i in by:
             E.append(f"{i}: duplicate id")
         by[i] = n
-    roots = [n["id"] for n in nodes if "parent" not in n]
+    roots = [i for i, n in by.items() if "parent" not in n]
     if len(roots) != 1:
         E.append(f"exactly one root (node without parent) expected, found {roots}")
+    root = by.get(roots[0]) if len(roots) == 1 else None
+    closed = closed_set(tree)
+
     for i, n in by.items():
         k, s = n.get("kind"), n.get("status")
         if not n.get("title"):
             E.append(f"{i}: missing title")
         if k not in KINDS:
-            E.append(f"{i}: kind '{k}' not in {sorted(KINDS)}")
+            E.append(f"{i}: kind {k!r} not in {sorted(KINDS)}")
         if s not in STATUSES:
-            E.append(f"{i}: status '{s}' not in {sorted(STATUSES)}")
+            E.append(f"{i}: status {s!r} not in {sorted(STATUSES)}")
+        if s == "stopped" and n is not root:
+            E.append(f"{i}: status 'stopped' is only for the root (use blocked, pruned or skipped)")
+        for f in LIST_FIELDS:
+            if f in n and not (isinstance(n[f], list) and all(isinstance(x, str) for x in n[f])):
+                E.append(f"{i}: {f} must be a list of strings")
+        r = n.get("result") or {}
+        if not isinstance(r, dict):
+            E.append(f"{i}: result must be an object")
+            r = {}
+        if "evidence" in r and not (isinstance(r["evidence"], list) and all(isinstance(x, str) for x in r["evidence"])):
+            E.append(f"{i}: result.evidence must be a list of strings")
+            r = dict(r, evidence=[])
+        if "verdict" in r and not isinstance(r["verdict"], str):
+            E.append(f"{i}: result.verdict must be a string (write \"false\", not false)")
+            r = dict(r, verdict=None)
         p = n.get("parent")
         if p is not None and p not in by:
-            E.append(f"{i}: parent '{p}' does not exist")
-        for d in n.get("depends_on", []):
+            E.append(f"{i}: parent {p!r} does not exist")
+        deps = n.get("depends_on") if isinstance(n.get("depends_on"), list) else []
+        for d in deps:
             if d not in by:
-                E.append(f"{i}: depends_on '{d}' does not exist")
-        pk = by.get(p, {}).get("kind") if p else None
-        b = n.get("branch")
+                E.append(f"{i}: depends_on {d!r} does not exist")
+        pn = by.get(p, {}) if p else {}
+        pk, b = pn.get("kind"), n.get("branch")
         if pk == "hypothesis":
             if b not in HYP_BRANCHES:
                 E.append(f"{i}: child of hypothesis {p} needs branch true|false|inconclusive (got {b!r})")
         elif pk == "decision":
-            opts = by[p].get("options")
+            opts = pn.get("options") if isinstance(pn.get("options"), list) else []
             if not b:
-                E.append(f"{i}: child of decision {p} needs a branch (option name)")
-            elif opts and b not in opts:
+                E.append(f"{i}: child of decision {p} needs a branch (one of {p}.options)")
+            elif not opts:
+                E.append(f"{i}: decision {p} has no options; add them so branches can be checked")
+            elif b not in opts:
                 E.append(f"{i}: branch {b!r} not in {p}.options {opts}")
         elif b is not None:
             W.append(f"{i}: has branch {b!r} but parent {p} is not a hypothesis/decision")
@@ -178,46 +210,66 @@ def check(tree, ws=None):
             miss = [f for f in ("claim", "test", "pass", "fail") if not str(n.get(f, "")).strip()]
             if miss:
                 (E if s in ("doing", "done") else W).append(f"{i}: hypothesis missing {', '.join(miss)}")
-        r = n.get("result") or {}
+        if k == "decision" and not n.get("options"):
+            (E if s in ("doing", "done") else W).append(f"{i}: decision has no options")
+        v = r.get("verdict")
         if s == "done":
-            if k in BRANCHING and not r.get("verdict"):
+            if k in BRANCHING and not v:
                 E.append(f"{i}: done {k} needs result.verdict")
-            if k == "hypothesis" and r.get("verdict") and r["verdict"] not in HYP_BRANCHES:
-                E.append(f"{i}: verdict must be true|false|inconclusive")
-            if k != "goal" and not r.get("summary"):
+            if k not in ("goal", "milestone") and not r.get("summary"):
                 W.append(f"{i}: done but no result.summary")
-        if k in BRANCHING and r.get("verdict"):
-            for c in nodes:
-                if c.get("parent") == i and c.get("branch") != r["verdict"] and c.get("status") not in CLOSED:
-                    W.append(f"{c['id']}: branch {c.get('branch')!r} not taken (verdict {r['verdict']!r}) "
-                             f"but status is {c.get('status')!r}; prune it or explain in note")
-        if n.get("owner") not in (None, "user", "agent", "subagent"):
-            E.append(f"{i}: owner must be user|agent|subagent")
+        if v:
+            if k == "hypothesis" and v not in HYP_BRANCHES:
+                E.append(f"{i}: verdict must be true|false|inconclusive")
+            if k == "decision" and isinstance(n.get("options"), list) and n["options"] and v not in n["options"]:
+                E.append(f"{i}: verdict {v!r} is not one of options {n['options']}")
+            if k in BRANCHING:
+                kids = [c for c in by.values() if c.get("parent") == i]
+                for c in kids:
+                    if c.get("branch") != v and c.get("status") not in CLOSED:
+                        W.append(f"{c['id']}: branch {c.get('branch')!r} not taken (verdict {v!r}) but status is "
+                                 f"{c.get('status')!r}; prune it (hypotree.py set ... verdict= does this)")
+                if s == "done" and not any(c.get("branch") == v for c in kids) and n is not root:
+                    W.append(f"{i}: verdict {v!r} has no planned next step; add one or re-plan with the user")
+        if i in closed and s in ("doing", "done") and s not in CLOSED and n.get("triage") != "skip":
+            par = n.get("parent")
+            if par in closed:
+                W.append(f"{i}: is {s} but sits under a pruned/skipped branch")
+        if n.get("owner") is not None and n.get("owner") not in OWNERS:
+            E.append(f"{i}: owner must be one of {sorted(OWNERS)}")
         if ws and n.get("problem"):
             if not os.path.isfile(os.path.join(ws, n["problem"], "BRIEF.md")):
                 W.append(f"{i}: {n['problem']}/BRIEF.md missing")
-        for ev in r.get("evidence", []) if ws else []:
-            if not re.match(r"^[a-z]+://", ev) and not os.path.exists(os.path.join(ws, ev)):
-                W.append(f"{i}: evidence not found: {ev}")
+        for ev in r.get("evidence", []) or []:
+            check_ref(f"{i}", ev, ws, E, W)
+        t = n.get("triage")
+        if t is not None and t not in TRIAGE:
+            E.append(f"{i}: triage {t!r} not in {sorted(TRIAGE)}")
+        if (t == "skip" or s == "skipped") and not n.get("note"):
+            W.append(f"{i}: skipped without a note (write the reason and the risk accepted)")
+
     if tree.get("size") not in (None, "S", "M", "L"):
         E.append("size must be S, M, or L")
     if tree.get("size") is None:
-        W.append("no size yet (Phase 0: propose S/M/L)")
+        W.append("no size yet (Phase 0: propose S/M/L to the user, then: hypotree.py meta <dir> size=M)")
     ph = tree.get("phase")
-    if ph is not None and (not isinstance(ph, int) or not 0 <= ph <= 6):
+    if ph is not None and (not isinstance(ph, int) or isinstance(ph, bool) or not 0 <= ph <= 6):
         E.append("phase must be an integer 0-6 (0 frame, 1 decompose, 2 triage, 3 plan, 4 execute, 5 verify, 6 close)")
-    # triage / skipped / covers
-    acc = tree.get("acceptance", [])
-    acc_ids = set()
-    for i, n in by.items():
-        t = n.get("triage")
-        if t is not None and t not in TRIAGE:
-            E.append(f"{i}: triage '{t}' not in {sorted(TRIAGE)}")
-        if (t == "skip" or n.get("status") == "skipped") and not n.get("note"):
-            W.append(f"{i}: skipped without a note (write the reason and the risk accepted)")
+
     # acceptance checklist
+    acc = tree.get("acceptance", [])
+    if not isinstance(acc, list):
+        E.append("acceptance must be a list")
+        acc = []
+    acc_ids = set()
     for k, c in enumerate(acc):
-        cid = c.get("id") or f"#{k + 1}"
+        if not isinstance(c, dict):
+            E.append(f"acceptance[{k}] is not an object")
+            continue
+        cid = c.get("id")
+        if not isinstance(cid, str) or not ID_RE.match(cid):
+            E.append(f"acceptance[{k}]: id {cid!r} invalid")
+            continue
         if cid in acc_ids:
             E.append(f"acceptance {cid}: duplicate id")
         acc_ids.add(cid)
@@ -227,33 +279,51 @@ def check(tree, ws=None):
             E.append(f"acceptance {cid}: missing verify (how it will be checked, what evidence)")
         st = c.get("status", "open")
         if st not in ACC_STATUSES:
-            E.append(f"acceptance {cid}: status '{st}' not in {sorted(ACC_STATUSES)}")
-        if st == "pass" and not c.get("evidence"):
+            E.append(f"acceptance {cid}: status {st!r} not in {sorted(ACC_STATUSES)}")
+        evs = c.get("evidence", [])
+        if not (isinstance(evs, list) and all(isinstance(x, str) for x in evs)):
+            E.append(f"acceptance {cid}: evidence must be a list of strings")
+            evs = []
+        if st == "pass" and not evs:
             E.append(f"acceptance {cid}: pass without evidence")
         if st == "waived" and not c.get("note"):
             E.append(f"acceptance {cid}: waived without note (user approval belongs in LOG.md)")
-        for ev in c.get("evidence", []) if ws else []:
-            if not re.match(r"^[a-z]+://", ev) and not os.path.exists(os.path.join(ws, ev)):
-                W.append(f"acceptance {cid}: evidence not found: {ev}")
+        for ev in evs:
+            check_ref(f"acceptance {cid}", ev, ws, E, W)
     if not acc:
         W.append("no acceptance checklist yet (Phase 0: write it before solving)")
     covered = set()
     for i, n in by.items():
-        for c in n.get("covers", []):
+        for c in n.get("covers", []) if isinstance(n.get("covers"), list) else []:
             if c not in acc_ids:
-                E.append(f"{i}: covers unknown acceptance item '{c}'")
-            elif n.get("status") not in CLOSED and n.get("triage") != "skip":
+                E.append(f"{i}: covers unknown acceptance item {c!r}")
+            elif i not in closed:
                 covered.add(c)
     for cid in sorted(acc_ids - covered):
-        W.append(f"acceptance {cid}: not covered by any live node")
-    root = by.get(roots[0]) if len(roots) == 1 else None
+        st = next((c.get("status", "open") for c in acc if isinstance(c, dict) and c.get("id") == cid), "open")
+        if st in ("open", "fail"):
+            W.append(f"acceptance {cid}: not covered by any live node")
+
+    # closing rules
     if root and root.get("status") == "done":
-        bad = [c.get("id") for c in acc if c.get("status", "open") in ("open", "fail")]
+        if not acc:
+            E.append("root is done but there is no acceptance checklist")
+        bad = [c.get("id") for c in acc if isinstance(c, dict) and c.get("status", "open") in ("open", "fail")]
         if bad:
             E.append(f"root is done but acceptance items are open/fail: {', '.join(map(str, bad))}")
+        if acc and not any(isinstance(c, dict) and c.get("status") == "pass" for c in acc):
+            W.append("root is done but no acceptance item passed (all waived)")
+        unfinished = [i for i, n in by.items() if n is not root and i not in closed and n.get("status") in OPEN]
+        if unfinished:
+            E.append(f"root is done but live nodes are unfinished: {', '.join(unfinished)} (finish, prune or skip them)")
+    if root and root.get("status") == "stopped" and not root.get("note"):
+        E.append("root is stopped: write the reason in its note (infeasible, abandoned, superseded ...)")
+
     # cycles over parent + depends_on
-    graph = {i: ([n["parent"]] if n.get("parent") in by else []) + [d for d in n.get("depends_on", []) if d in by]
-             for i, n in by.items()}
+    graph = {}
+    for i, n in by.items():
+        deps = n.get("depends_on") if isinstance(n.get("depends_on"), list) else []
+        graph[i] = ([n["parent"]] if n.get("parent") in by else []) + [d for d in deps if d in by]
     state = {}
 
     def visit(u, stack):
@@ -268,7 +338,233 @@ def check(tree, ws=None):
     for i in by:
         if not state.get(i):
             visit(i, [])
+
+    # unverified claims left in the workspace (reported from the verify phase on)
+    if ws and isinstance(ph, int) and ph >= 5:
+        for path, cnt in unverified_mentions(ws):
+            W.append(f"{path}: {cnt} unverified/unconfirmed mention(s); resolve them or list them in the closing summary")
     return E, W
+
+
+def check_ref(label, ev, ws, E, W):
+    if not is_safe_ref(ev):
+        E.append(f"{label}: evidence {ev!r} must be an http(s) URL or a file path")
+    elif ws and not re.match(r"^https?://", ev, re.I) and not os.path.exists(os.path.join(ws, ev)):
+        W.append(f"{label}: evidence not found: {ev}")
+
+
+def unverified_mentions(ws):
+    out = []
+    for root, dirs, files in os.walk(ws):
+        dirs[:] = [d for d in dirs if not d.startswith(".")]
+        for f in files:
+            if f.endswith(".md") and f != "CHECKLIST.md":
+                p = os.path.join(root, f)
+                with open(p, encoding="utf-8", errors="replace") as fh:
+                    cnt = len(UNVERIFIED_RE.findall(fh.read()))
+                if cnt:
+                    out.append((os.path.relpath(p, ws), cnt))
+    return sorted(out)
+
+
+def ready_nodes(tree):
+    by = node_index(tree)
+    closed = closed_set(tree)
+    out = []
+    for i, n in by.items():
+        if n.get("status") not in ("todo", "ready") or i in closed:
+            continue
+        deps = n.get("depends_on") if isinstance(n.get("depends_on"), list) else []
+        if any(by.get(d, {}).get("status") != "done" for d in deps):
+            continue
+        p = by.get(n.get("parent"))
+        if p:
+            if p.get("kind") in BRANCHING:
+                v = (p.get("result") or {}).get("verdict")
+                if p.get("status") != "done" or v != n.get("branch"):
+                    continue
+            elif p.get("kind") in ("goal", "milestone"):
+                if p.get("status") not in ("doing", "done"):
+                    continue
+            elif p.get("status") != "done":
+                continue
+        out.append(n)
+    rank = {"now": 0, None: 1, "later": 2}
+    return sorted(out, key=lambda n: rank.get(n.get("triage"), 1))
+
+
+def open_prompts(ws):
+    hp = os.path.join(ws, "HUMAN.md")
+    if not os.path.exists(hp):
+        return []
+    with open(hp, encoding="utf-8") as f:
+        return [re.sub(r"^\s*- \[ \]\s*", "", l).strip() for l in f
+                if re.match(r"^\s*- \[ \]\s*(\*\*)?Q\d+", l) and "_question_" not in l]
+
+
+def needs_user(tree, ws):
+    """Everything waiting on the human, in one place."""
+    items = [("prompt", q) for q in open_prompts(ws)]
+    ready = {n["id"] for n in ready_nodes(tree)}
+    for i, n in node_index(tree).items():
+        if i in ready and (n.get("owner") == "user" or n.get("kind") == "decision"):
+            items.append(("decision" if n.get("kind") == "decision" else "your node", f"{i} {n.get('title', '')}"))
+    for c in tree.get("acceptance", []) or []:
+        if isinstance(c, dict) and c.get("status", "open") == "open" and c.get("verifier") == "user" and tree.get("phase", 0) >= 5:
+            items.append(("verify", f"{c.get('id')} {c.get('criterion', '')}"))
+    return items
+
+
+# ---------------------------------------------------------------- commands
+def after_change(ws, tree, quiet=False):
+    save(ws, tree)
+    E, W = check(tree, ws)
+    for e in E:
+        print("ERROR  ", e)
+    if not quiet:
+        for w in W[:12]:
+            print("warn   ", w)
+        if len(W) > 12:
+            print(f"warn    ... {len(W) - 12} more (hypotree.py validate)")
+    render(ws, "TREE.html", quiet=True)
+    print(f"  saved + rendered ({len(E)} errors, {len(W)} warnings)")
+
+
+def cmd_init(a):
+    ws = a.dir
+    os.makedirs(os.path.join(ws, "problems"), exist_ok=True)
+    today = dt.date.today().isoformat()
+    goal = a.goal or "TBD: agree on what 'solved' means in Phase 0"
+    write_new(os.path.join(ws, "PROBLEM.md"), fill("PROBLEM.md", TITLE=a.title, GOAL=goal, DATE=today))
+    write_new(os.path.join(ws, "LOG.md"), fill("LOG.md", TITLE=a.title, DATE=today))
+    write_new(os.path.join(ws, "HUMAN.md"), fill("HUMAN.md", TITLE=a.title, DATE=today))
+    if not os.path.exists(tree_path(ws)):
+        tree = {"schema": SCHEMA, "title": a.title, "goal": goal, "updated": now(), "phase": 0,
+                "acceptance": [], "nodes": [{"id": "G", "title": goal[:60], "kind": "goal", "status": "doing"}]}
+        if a.size:
+            tree["size"] = a.size
+        save(ws, tree)
+        print(f"  create {tree_path(ws)}")
+    render(ws, "TREE.html")
+
+
+def cmd_add(a):
+    ws = a.dir
+    tree = load(ws)
+    by = node_index(tree)
+    if not ID_RE.match(a.id):
+        sys.exit("id: start with a letter; letters, digits, - _ . only (max 32)")
+    if a.id in by:
+        sys.exit(f"node {a.id} already exists (use: hypotree.py set {ws} {a.id} key=value)")
+    node = {"id": a.id, "title": a.title, "kind": a.kind, "status": "todo"}
+    if not a.no_folder:
+        if not SLUG_RE.match(a.slug or ""):
+            sys.exit("--slug is required (letters, digits, - _ .) unless --no-folder")
+        folder = f"problems/{a.id}-{a.slug}"
+        brief = "BRIEF_hypothesis.md" if a.kind == "hypothesis" else "BRIEF.md"
+        write_new(os.path.join(ws, folder, "BRIEF.md"),
+                  fill(brief, ID=a.id, TITLE=a.title, KIND=a.kind, FOLDER=folder, COVERS=a.covers or "TBD"))
+        write_new(os.path.join(ws, folder, "NOTES.md"), f"# {a.id} notes\n")
+        os.makedirs(os.path.join(ws, folder, "results"), exist_ok=True)
+        keep = os.path.join(ws, folder, "results", ".gitkeep")
+        if not os.path.exists(keep):
+            open(keep, "w").close()
+        node["problem"] = folder
+    roots = [i for i, n in by.items() if "parent" not in n]
+    node["parent"] = a.parent or (roots[0] if roots else "G")
+    for key in ("branch", "owner", "triage"):
+        if getattr(a, key):
+            node[key] = getattr(a, key)
+    if a.triage == "skip":
+        node["status"] = "skipped"
+    if a.covers:
+        node["covers"] = split_list(a.covers)
+    if a.options:
+        node["options"] = split_list(a.options)
+    if a.kind == "hypothesis":
+        node.update({"claim": "", "test": "", "pass": "", "fail": ""})
+    tree["nodes"].append(node)
+    print(f"  node {a.id} added under {node['parent']}")
+    after_change(ws, tree, quiet=True)
+
+
+def parse_assignments(pairs, allowed):
+    out = []
+    for p in pairs:
+        m = re.match(r"^([a-z_]+)(\+?=)(.*)$", p, re.S)
+        if not m or m.group(1) not in allowed:
+            sys.exit(f"bad assignment {p!r}; allowed keys: {', '.join(sorted(allowed))}")
+        out.append((m.group(1), m.group(2), m.group(3)))
+    return out
+
+
+def cmd_set(a):
+    ws = a.dir
+    tree = load(ws)
+    by = node_index(tree)
+    n = by.get(a.node)
+    if n is None:
+        sys.exit(f"no node {a.node!r}")
+    for key, op, val in parse_assignments(a.pairs, NODE_KEYS):
+        target = n
+        if key in ("summary", "verdict") or (key == "evidence"):
+            target = n.setdefault("result", {})
+        if key in LIST_FIELDS:
+            items = split_list(val)
+            target[key] = (target.get(key) or []) + items if op == "+=" else items
+        elif val == "":
+            target.pop(key, None)
+        else:
+            target[key] = val
+        if key == "triage" and val == "skip" and n.get("status") in OPEN:
+            n["status"] = "skipped"
+        valid = HYP_BRANCHES if n.get("kind") == "hypothesis" else set(n.get("options") or [])
+        if key == "verdict" and val and n.get("kind") in BRANCHING and val not in valid:
+            print(f"  note   verdict {val!r} is not one of {sorted(valid)}; nothing pruned")
+        elif key == "verdict" and val and n.get("kind") in BRANCHING:
+            for c in tree["nodes"]:
+                if c.get("parent") == a.node and c.get("branch") != val and c.get("status") not in CLOSED:
+                    if c.get("status") in ("doing", "done"):
+                        print(f"  note   {c['id']} is {c['status']} on an untaken branch; left as is, decide what to do")
+                    else:
+                        c["status"] = "pruned"
+                        print(f"  pruned {c['id']} (branch {c.get('branch')!r})")
+    after_change(ws, tree)
+
+
+def cmd_accept(a):
+    ws = a.dir
+    tree = load(ws)
+    acc = tree.setdefault("acceptance", [])
+    if not ID_RE.match(a.item):
+        sys.exit("acceptance id: e.g. A1")
+    c = next((x for x in acc if isinstance(x, dict) and x.get("id") == a.item), None)
+    if c is None:
+        c = {"id": a.item, "status": "open"}
+        acc.append(c)
+        print(f"  new acceptance item {a.item}")
+    for key, op, val in parse_assignments(a.pairs, ACC_KEYS):
+        if key == "evidence":
+            items = split_list(val)
+            c[key] = (c.get(key) or []) + items if op == "+=" else items
+        elif val == "":
+            c.pop(key, None)
+        else:
+            c[key] = val
+    after_change(ws, tree)
+
+
+def cmd_meta(a):
+    ws = a.dir
+    tree = load(ws)
+    for key, _, val in parse_assignments(a.pairs, META_KEYS):
+        if key == "phase":
+            if not val.isdigit():
+                sys.exit("phase must be 0-6")
+            tree["phase"] = int(val)
+        else:
+            tree[key] = val
+    after_change(ws, tree)
 
 
 def cmd_validate(a):
@@ -282,69 +578,47 @@ def cmd_validate(a):
     sys.exit(1 if E else 0)
 
 
-def ready_nodes(tree):
-    by = {n["id"]: n for n in tree["nodes"]}
-    out = []
-    for n in tree["nodes"]:
-        if n.get("status") not in ("todo", "ready") or n.get("triage") == "skip":
-            continue
-        if any(by.get(d, {}).get("status") != "done" for d in n.get("depends_on", [])):
-            continue
-        p = by.get(n.get("parent"))
-        if p:
-            if p.get("status") in CLOSED:
-                continue
-            if p.get("kind") in BRANCHING:
-                v = (p.get("result") or {}).get("verdict")
-                if p.get("status") != "done" or v != n.get("branch"):
-                    continue
-            elif p.get("kind") in ("goal", "milestone"):
-                pass
-            elif p.get("status") != "done":
-                continue
-        out.append(n)
-    rank = {"now": 0, None: 1, "later": 2}
-    return sorted(out, key=lambda n: rank.get(n.get("triage"), 1))
-
-
 def cmd_ready(a):
     tree = load(a.dir)
     r = ready_nodes(tree)
     if not r:
-        print("nothing startable: check blocked nodes or pending verdicts (hypotree.py status)")
+        print("nothing startable: check blocked nodes, pending verdicts or decisions (hypotree.py status)")
     for n in r:
         brief = f"  brief: {n['problem']}/BRIEF.md" if n.get("problem") else ""
-        print(f"{n['id']:6} {n['kind']:10} triage={n.get('triage', '-'):6} owner={n.get('owner', '-'):8} {n['title']}{brief}")
+        print(f"{n['id']:6} {n.get('kind', '?'):10} triage={n.get('triage') or '-':6} "
+              f"owner={n.get('owner') or '-':8} {n.get('title', '')}{brief}")
 
 
 def cmd_status(a):
-    tree = load(a.dir)
-    from collections import Counter
-    c = Counter(n["status"] for n in tree["nodes"])
-    live = [n for n in tree["nodes"] if n["status"] not in CLOSED and n.get("triage") != "skip" and n["kind"] != "goal"]
-    done = sum(1 for n in live if n["status"] == "done")
-    print(f"{tree.get('title')} [size {tree.get('size', '?')}, phase {tree.get('phase', '?')}] - {done}/{len(live)} live nodes done  " + "  ".join(f"{k}={v}" for k, v in sorted(c.items())))
-    for n in tree["nodes"]:
-        if n["status"] in ("doing", "blocked"):
-            print(f"  {n['status']:8} {n['id']:6} {n['title']}  {n.get('note', '')}")
-    acc = tree.get("acceptance", [])
-    ac = Counter(c.get("status", "open") for c in acc)
+    ws = a.dir
+    tree = load(ws)
+    by = node_index(tree)
+    closed = closed_set(tree)
+    c = Counter(n.get("status", "?") for n in by.values())
+    live = [n for i, n in by.items() if i not in closed and n.get("kind") != "goal"]
+    done = sum(1 for n in live if n.get("status") == "done")
+    print(f"{tree.get('title')} [size {tree.get('size', '?')}, phase {tree.get('phase', '?')}] - "
+          f"{done}/{len(live)} live nodes done  " + "  ".join(f"{k}={v}" for k, v in sorted(c.items())))
+    for i, n in by.items():
+        if n.get("status") in ("doing", "blocked") and n.get("kind") != "goal":
+            print(f"  {n['status']:8} {i:6} {n.get('title', '')}  {n.get('note', '')}")
+    acc = [x for x in tree.get("acceptance", []) or [] if isinstance(x, dict)]
+    ac = Counter(x.get("status", "open") for x in acc)
     print(f"acceptance: {len(acc)} items  " + "  ".join(f"{k}={v}" for k, v in sorted(ac.items())))
-    for c in acc:
-        if c.get("status", "open") in ("open", "fail"):
-            print(f"  {c.get('status', 'open'):6} {c.get('id')}: {c.get('criterion')}")
-    hp = os.path.join(a.dir, "HUMAN.md")
-    if os.path.exists(hp):
-        with open(hp, encoding="utf-8") as f:
-            opened = [l.strip()[6:] for l in f if re.match(r"^\s*- \[ \] Q\d+", l)]
-        print(f"open prompts for the human: {len(opened)}")
-        for q in opened:
-            print(f"  {q[:110]}")
+    for x in acc:
+        if x.get("status", "open") in ("open", "fail"):
+            print(f"  {x.get('status', 'open'):6} {x.get('id')}: {x.get('criterion')}")
+    nu = needs_user(tree, ws)
+    print(f"needs the human: {len(nu)}")
+    for kind, text in nu:
+        print(f"  [{kind}] {text[:110]}")
+    um = unverified_mentions(ws)
+    if um:
+        print("unverified/unconfirmed mentions: " + ", ".join(f"{p} ({n})" for p, n in um))
     print("startable:", ", ".join(n["id"] for n in ready_nodes(tree)) or "-")
 
 
-def cmd_render(a):
-    ws = a.dir
+def render(ws, out="TREE.html", quiet=False):
     tree = load(ws)
     E, W = check(tree, ws)
     ready = [n["id"] for n in ready_nodes(tree)]
@@ -356,26 +630,37 @@ def cmd_render(a):
         if os.path.exists(fp):
             with open(fp, encoding="utf-8") as f:
                 docs[key] = f.read()
-    data = json.dumps({"tree": tree, "ready": ready, "errors": E, "warnings": W, "docs": docs}, ensure_ascii=False)
-    data = data.replace("</", "<\\/")
-    out = tpl.replace("/*__DATA__*/null", data).replace("__TITLE__", html.escape(tree.get("title", "hypotree")))
-    path = os.path.join(ws, a.out)
+    payload = {"tree": tree, "ready": ready, "errors": E, "warnings": W, "docs": docs,
+               "closed": sorted(closed_set(tree)), "needs": needs_user(tree, ws),
+               "unverified": unverified_mentions(ws)}
+    # escape every "<" so no text can close the <script> element or switch the HTML parser's script state
+    data = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
+    out_html = tpl.replace("__TITLE__", html.escape(str(tree.get("title", "hypotree"))), 1)
+    out_html = out_html.replace("/*__DATA__*/null", data, 1)
+    path = out if os.path.dirname(out) else os.path.join(ws, out)
     with open(path, "w", encoding="utf-8") as f:
-        f.write(out)
+        f.write(out_html)
     cpath = os.path.join(ws, "CHECKLIST.md")
     with open(cpath, "w", encoding="utf-8") as f:
         f.write(checklist_md(tree))
-    if not getattr(a, "quiet", False):
+    if not quiet:
         print(f"  render {path}  ({len(tree['nodes'])} nodes, {len(E)} errors, {len(W)} warnings)")
         print(f"  render {cpath}")
 
 
+def cmd_render(a):
+    render(a.dir, a.out)
+
+
 def checklist_md(tree):
-    acc = tree.get("acceptance", [])
+    acc = [c for c in tree.get("acceptance", []) or [] if isinstance(c, dict)]
+    closed = closed_set(tree)
     by_cov = {}
-    for n in tree["nodes"]:
-        for c in n.get("covers", []):
-            by_cov.setdefault(c, []).append(n["id"])
+    for i, n in node_index(tree).items():
+        if i in closed:
+            continue
+        for c in n.get("covers", []) if isinstance(n.get("covers"), list) else []:
+            by_cov.setdefault(c, []).append(i)
     mark = {"pass": "[x]", "waived": "[~]", "fail": "[!]", "open": "[ ]"}
     lines = [f"# Acceptance checklist: {tree.get('title', '')}", "",
              "_Generated from tree.json by `hypotree.py render`. Do not edit by hand._", "",
@@ -389,7 +674,7 @@ def checklist_md(tree):
         if c.get("verifier"):
             lines.append(f"  - Verifier: {c['verifier']}")
         lines.append(f"  - Covered by: {', '.join(by_cov.get(c.get('id'), [])) or 'NOT COVERED'}")
-        if c.get("evidence"):
+        if isinstance(c.get("evidence"), list) and c["evidence"]:
             lines.append("  - Evidence: " + ", ".join(c["evidence"]))
         if c.get("note"):
             lines.append(f"  - Note: {c['note']}")
@@ -400,16 +685,25 @@ def checklist_md(tree):
 
 def main():
     ap = argparse.ArgumentParser(prog="hypotree.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    sp = ap.add_subparsers(dest="cmd", required=True)
+    sp = ap.add_subparsers(dest="cmd")
+    sp.required = True
     p = sp.add_parser("init"); p.add_argument("dir"); p.add_argument("--title", required=True); p.add_argument("--goal")
-    p.add_argument("--size", choices=["S", "M", "L"], default="M", help="problem size (default M; confirm with the user in Phase 0)")
+    p.add_argument("--size", choices=["S", "M", "L"], help="problem size; propose it to the user in Phase 0")
     p.set_defaults(f=cmd_init)
     p = sp.add_parser("add"); p.add_argument("dir"); p.add_argument("--id", required=True)
-    p.add_argument("--slug", required=True); p.add_argument("--title", required=True)
+    p.add_argument("--slug"); p.add_argument("--title", required=True)
     p.add_argument("--kind", default="task", choices=sorted(KINDS - {"goal"}))
     p.add_argument("--triage", choices=sorted(TRIAGE)); p.add_argument("--covers", help="comma-separated acceptance ids")
-    p.add_argument("--parent"); p.add_argument("--branch"); p.add_argument("--owner", choices=["user", "agent", "subagent"])
+    p.add_argument("--parent"); p.add_argument("--branch"); p.add_argument("--owner", choices=sorted(OWNERS))
+    p.add_argument("--options", help="decision options, comma-separated")
+    p.add_argument("--no-folder", action="store_true", help="no problem folder/brief (small problems, size S)")
     p.set_defaults(f=cmd_add)
+    p = sp.add_parser("set"); p.add_argument("dir"); p.add_argument("node"); p.add_argument("pairs", nargs="+")
+    p.set_defaults(f=cmd_set)
+    p = sp.add_parser("accept"); p.add_argument("dir"); p.add_argument("item"); p.add_argument("pairs", nargs="+")
+    p.set_defaults(f=cmd_accept)
+    p = sp.add_parser("meta"); p.add_argument("dir"); p.add_argument("pairs", nargs="+")
+    p.set_defaults(f=cmd_meta)
     for name, f in (("validate", cmd_validate), ("ready", cmd_ready), ("status", cmd_status)):
         p = sp.add_parser(name); p.add_argument("dir"); p.set_defaults(f=f)
     p = sp.add_parser("render"); p.add_argument("dir"); p.add_argument("--out", default="TREE.html")

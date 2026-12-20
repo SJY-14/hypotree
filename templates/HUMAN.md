@@ -17,9 +17,9 @@ The agent proposes this split in Phase 1, and the human corrects it.
 |---|---|---|---|
 
 ## Prompts for the human
-Each prompt is a question the agent cannot answer well on its own. It is concrete, says why it matters, and says what the agent has already considered. Tick a prompt when it is answered and move the answer to the section below.
+Each prompt is a question the agent cannot answer well on its own. It is concrete, says why it matters, and says what the agent has already considered. When a prompt is answered, tick it and record the answer as an `H#` below. The agent may do both while the human talks; the human does not have to edit this file.
 
-- [ ] Q1 — _question_ · _why it matters_ · _what the agent already considered_
+<!-- format: - [ ] Q1 — question · why it matters (which node or decision depends on it) · the agent's draft answer -->
 
 ## Human insights
 Record principles, intuitions, constraints from experience, and "this feels wrong" signals. Newest first.
