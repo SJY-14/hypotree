@@ -30,7 +30,7 @@ Use one folder per problem:
 <workspace>/
 ├── PROBLEM.md          # goal, constraints, known facts (with sources), unknowns, triage
 ├── tree.json           # plan + acceptance checklist: the single source of truth (references/tree-schema.md)
-├── TREE.html           # generated progress view; never hand-edit
+├── TREE.html           # generated view: Overview tab (definition, progress, checklist, triage, human input, log) + Tree tab
 ├── CHECKLIST.md        # generated from tree.json: the acceptance checklist and its evidence
 ├── HUMAN.md            # role split, prompts for the human, human insights (re-read every phase)
 ├── LOG.md              # dated decisions, disagreements, surprises, corrections
@@ -56,7 +56,20 @@ Use one folder per problem:
 | `status <dir>` | show progress, blocked nodes, and open checklist items |
 | `render <dir>` | write `TREE.html` and `CHECKLIST.md` |
 
-Run `validate` and then `render` after every edit to `tree.json`.
+Run `validate` and then `render` after every edit to `tree.json` or to the workspace markdown files.
+
+`TREE.html` has two tabs:
+- **Overview** is a one-page summary built from `PROBLEM.md`, `HUMAN.md`, `LOG.md`, and `tree.json`. It shows:
+  - the problem, its status, and the current phase
+  - progress, and what can start now
+  - the checklist
+  - constraints, key concepts, and unknowns
+  - the triage
+  - open prompts and insights for the human
+  - recent log entries
+- **Tree** is the branching plan, with node details.
+
+Keep `tree.json` → `phase` (0–6) and the `> **Status:**` line at the top of `PROBLEM.md` current, because the Overview tab reads both.
 
 ## Gates
 
@@ -73,6 +86,7 @@ Agree on what "solved" means **before** solving anything.
 1. Restate the problem in one sentence and ask the user to correct it.
 2. Draft `PROBLEM.md`:
    - goal
+   - key concepts: the terms, quantities, and mental models used in this problem, one line each, so that the human, the agent, and the subagents all mean the same thing
    - constraints: budget, time, tools, must, must-not
    - known facts
    - unknowns

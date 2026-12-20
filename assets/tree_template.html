@@ -53,6 +53,26 @@ aside a{color:var(--ready)}
 .close{float:right;border:none;background:none;font-size:18px;cursor:pointer;color:var(--mute)}
 .legend{position:absolute;left:12px;bottom:10px;background:#fffd;border:1px solid #e5e7eb;border-radius:8px;padding:6px 10px;font-size:11.5px;color:var(--mute)}
 .legend span{margin-right:10px;white-space:nowrap}
+nav{display:flex;gap:2px;padding:0 18px;background:var(--panel);border-bottom:1px solid #e5e7eb}
+nav button{font:inherit;font-size:13px;border:none;background:none;padding:8px 14px;cursor:pointer;color:var(--mute);border-bottom:2px solid transparent}
+nav button.on{color:var(--ink);border-bottom-color:var(--ink);font-weight:600}
+#overview{flex:1;overflow:auto;padding:18px;display:none}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:14px;max-width:1400px}
+.card{background:var(--panel);border:1px solid #e5e7eb;border-radius:10px;padding:14px 16px}
+.card h3{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.05em;color:var(--mute)}
+.card.wide{grid-column:1/-1}
+.md table{border-collapse:collapse;font-size:12.5px;width:100%;margin:6px 0}
+.md th,.md td{border:1px solid #e5e7eb;padding:3px 6px;text-align:left;vertical-align:top}
+.md ul{margin:4px 0;padding-left:18px}.md p{margin:4px 0}.md h4{margin:8px 0 4px;font-size:13px}
+.md blockquote{margin:4px 0;padding:4px 10px;border-left:3px solid var(--doing);background:#fffbeb}
+.md code{background:#f1f2f4;padding:0 3px;border-radius:3px;font-size:12px}
+.steps{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}
+.steps span{font-size:11.5px;padding:3px 8px;border-radius:10px;background:#eef0f3;color:var(--mute)}
+.steps span.done{background:#e3f5ea;color:#16794a}.steps span.cur{background:var(--ink);color:#fff}
+.big{font-size:26px;font-weight:700}.sub{color:var(--mute);font-size:12px}
+.kv{display:flex;gap:22px;flex-wrap:wrap;margin-bottom:6px}
+.list{margin:4px 0;padding-left:18px}.list li{margin:2px 0}
+.empty{color:var(--mute);font-style:italic}
 </style>
 </head>
 <body>
@@ -66,7 +86,9 @@ aside a{color:var(--ready)}
     <label><input type="checkbox" id="auto"> auto-reload</label></div>
 </header>
 <div id="issues"></div>
-<main>
+<nav><button data-tab="overview">Overview</button><button data-tab="tree">Tree</button></nav>
+<section id="overview"></section>
+<main id="treeview">
   <div id="stage"><svg id="svg"><g id="vp"></g></svg>
     <div class="legend">
       <span>▭ task</span><span>◇ hypothesis / decision (branches)</span><span>⋯ depends on</span><span>glow = startable now</span><span>faded = pruned / skipped</span>
@@ -81,7 +103,7 @@ const by = Object.fromEntries(nodes.map(n => [n.id, n]));
 const kids = {}; nodes.forEach(n => { if (n.parent) (kids[n.parent] ||= []).push(n.id); });
 const S = getComputedStyle(document.documentElement);
 const col = k => S.getPropertyValue('--' + k).trim() || '#999';
-const ICON = {goal:'★',question:'?',hypothesis:'H',design:'D',build:'B',measure:'M',decision:'⑂',milestone:'◆'};
+const ICON = {goal:'★',task:'T',question:'?',hypothesis:'H',design:'D',build:'B',measure:'M',decision:'⑂',milestone:'◆'};
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 // ---------- header
@@ -200,10 +222,105 @@ function showChecklist() {
 }
 document.getElementById('chk').onclick = showChecklist;
 
+// ---------- overview tab
+const DOCS = DATA.docs || {};
+function inline(t) {
+  return esc(t).replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
+    .replace(/_([^_]+)_/g, '<i>$1</i>').replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2" target="_blank">$1</a>');
+}
+function md(src) {
+  const out = []; let list = false, table = null;
+  const flush = () => { if (list) { out.push('</ul>'); list = false; } if (table) { out.push('<table>' + table.join('') + '</table>'); table = null; } };
+  for (const raw of String(src || '').split('\n')) {
+    const l = raw.trimEnd();
+    if (/^\s*\|/.test(l)) {
+      if (/^\s*\|[\s:|-]+\|\s*$/.test(l)) continue;
+      const cells = l.trim().replace(/^\||\|$/g, '').split('|').map(c => inline(c.trim()));
+      if (!table) { if (list) { out.push('</ul>'); list = false; } table = ['<tr>' + cells.map(c => '<th>' + c + '</th>').join('') + '</tr>']; }
+      else table.push('<tr>' + cells.map(c => '<td>' + c + '</td>').join('') + '</tr>');
+      continue;
+    }
+    if (table) { out.push('<table>' + table.join('') + '</table>'); table = null; }
+    const m = l.match(/^\s*[-*] (.*)/);
+    if (m) { if (!list) { out.push('<ul>'); list = true; } out.push('<li>' + inline(m[1].replace(/^\[ \] /, '☐ ').replace(/^\[x\] /i, '☑ ')) + '</li>'); continue; }
+    flush();
+    if (/^#{3,6} /.test(l)) out.push('<h4>' + inline(l.replace(/^#+ /, '')) + '</h4>');
+    else if (/^> /.test(l)) out.push('<blockquote>' + inline(l.slice(2)) + '</blockquote>');
+    else if (l.trim()) out.push('<p>' + inline(l) + '</p>');
+  }
+  flush(); return out.join('');
+}
+function sections(src) {
+  const o = {}; let cur = '_head'; o[cur] = [];
+  for (const l of String(src || '').split('\n')) { const m = l.match(/^## (.*)/); if (m) { cur = m[1].trim().toLowerCase(); o[cur] = []; } else (o[cur] ||= []).push(l); }
+  for (const k in o) o[k] = o[k].join('\n').trim(); return o;
+}
+function isPlaceholder(t) {
+  const lines = String(t || '').split('\n').map(l => l.trim());
+  // drop tables that have no data rows (header + separator only)
+  const keep = []; for (let i = 0; i < lines.length; i++) {
+    if (lines[i].startsWith('|')) { let j = i; const blk = []; while (j < lines.length && lines[j].startsWith('|')) blk.push(lines[j++]);
+      const data = blk.filter(r => !/^\|[\s:|-]+\|$/.test(r)).slice(1).filter(r => r.replace(/[|\s]/g, '').length);
+      if (data.length) keep.push(...blk); i = j - 1; } else keep.push(lines[i]); }
+  return !keep.some(x => x && x !== '-' && !/^-\s*[^:]{1,40}:\s*$/.test(x) && !/^_.*_$/.test(x));
+}
+const card = (title, body, wide) => `<div class="card${wide ? ' wide' : ''}"><h3>${title}</h3>${body || '<div class="empty">nothing yet</div>'}</div>`;
+const PH = ['Frame + checklist', 'Decompose', 'Triage', 'Plan tree', 'Execute', 'Verify', 'Close'];
+function overview() {
+  const P = sections(DOCS.problem), Hm = sections(DOCS.human), L = DOCS.log || '';
+  const ph = Number.isInteger(T.phase) ? T.phase : null;
+  const steps = '<div class="steps">' + PH.map((n, i) => `<span class="${ph === null ? '' : i < ph ? 'done' : i === ph ? 'cur' : ''}">${i}. ${n}</span>`).join('') + '</div>';
+  const summary = (P._head || '').split('\n').filter(l => l.startsWith('>')).join('\n');
+  const pick = k => Object.keys(P).find(x => x.startsWith(k));
+  // overview shows only the substance: list items with content and table rows; template prose is dropped
+  const sec = k => { const key = pick(k); if (!key) return '';
+    const t = P[key].split('\n').filter(l => { const x = l.trim(); return (x.startsWith('|') || /^[-*] /.test(x)) && !/^[-*]\s*[^:]{1,40}:\s*$/.test(x) && x !== '-'; }).join('\n');
+    return isPlaceholder(t) ? '' : '<div class="md">' + md(t) + '</div>'; };
+  const tri = k => nodes.filter(n => n.triage === k);
+  const triList = k => tri(k).length ? '<ul class="list">' + tri(k).map(n => `<li><a href="#" data-go="${n.id}">${n.id}</a> ${esc(n.title)} <span class="sub">${esc(n.status)}${k === 'skip' && n.note ? ' — ' + esc(n.note) : ''}</span></li>`).join('') + '</ul>' : '<div class="empty">none</div>';
+  const promptsKey = Object.keys(Hm).find(x => x.startsWith('prompts')), insKey = Object.keys(Hm).find(x => x.startsWith('human insights')), roleKey = Object.keys(Hm).find(x => x.startsWith('role'));
+  const openQ = (Hm[promptsKey] || '').split('\n').filter(l => /^\s*- \[ \] Q\d/.test(l));
+  const ins = (Hm[insKey] || '').split(/\n(?=### )/).filter(b => /^### H\d/.test(b) && b.split('\n').slice(1).join('').replace(/[-\s]/g, ''))
+    .map(b => { const [h, ...r] = b.split('\n'); return `<li><b>${inline(h.replace(/^### /, ''))}</b> ${inline(r.join(' ').replace(/^\s*-\s*/, '').slice(0, 220))}</li>`; });
+  const logBlocks = L.split(/\n(?=## )/).filter(b => b.startsWith('## ')).slice(0, 3);
+  const blocked = nodes.filter(n => n.status === 'blocked'), doing = nodes.filter(n => n.status === 'doing' && n.kind !== 'goal');
+  const nlist = arr => arr.length ? '<ul class="list">' + arr.map(n => `<li><a href="#" data-go="${n.id}">${n.id}</a> ${esc(n.title)}${n.note ? ' <span class="sub">— ' + esc(n.note) + '</span>' : ''}</li>`).join('') + '</ul>' : '<div class="empty">none</div>';
+  const accOpen = ACC.filter(c => (c.status || 'open') === 'open' || c.status === 'fail');
+  document.getElementById('overview').innerHTML = '<div class="grid">' +
+    card('Problem', `<div class="md"><p><b>${esc(T.title || '')}</b></p><p>Goal: ${esc(T.goal || '')}</p>${md(summary)}</div>${steps}`, true) +
+    card('Progress', `<div class="kv"><div><div class="big">${cnt('done')}/${live.length}</div><div class="sub">live nodes done</div></div>
+      <div><div class="big">${accDone}/${ACC.length}</div><div class="sub">checklist passed/waived</div></div>
+      <div><div class="big">${READY.size}</div><div class="sub">startable now</div></div><div><div class="big">${blocked.length}</div><div class="sub">blocked</div></div></div>
+      <h4>In progress</h4>${nlist(doing)}<h4>Startable now</h4>${nlist([...READY].map(i => by[i]))}<h4>Blocked</h4>${nlist(blocked)}`) +
+    card('Acceptance checklist', ACC.length ? `<p class="sub">${accOpen.length} open or failing — <a href="#" id="openchk">open full checklist</a></p><ul class="list">` +
+      ACC.map(c => `<li><span class="chip"><i style="background:${col(c.status || 'open')}"></i>${esc(c.status || 'open')}</span> <b>${esc(c.id)}</b> ${esc(c.criterion)}</li>`).join('') + '</ul>' : '') +
+    card('Definition — constraints', sec('constraints')) +
+    card('Definition — key concepts', sec('key concepts')) +
+    card('Unknowns', sec('unknowns')) +
+    card('Triage', `<h4>Now</h4>${triList('now')}<h4>Later</h4>${triList('later')}<h4>Skip (risk accepted)</h4>${triList('skip')}`) +
+    card('Human — open prompts', openQ.length ? `<div class="md">${md(openQ.join('\n'))}</div>` : '') +
+    card('Human — insights', ins.length ? '<ul class="list">' + ins.join('') + '</ul>' : '') +
+    card('Role split', roleKey && !isPlaceholder(Hm[roleKey].split('\n').filter(l => /^\|/.test(l)).join('\n')) ? `<div class="md">${md(Hm[roleKey].split('\n').filter(l => /^\|/.test(l)).join('\n'))}</div>` : '') +
+    card('Recent log', logBlocks.length ? `<div class="md">${md(logBlocks.join('\n').replace(/^## /gm, '### '))}</div>` : '', true) +
+    '</div>';
+  document.querySelectorAll('#overview [data-go]').forEach(a => a.onclick = e => { e.preventDefault(); tab('tree'); show(a.dataset.go); });
+  const oc = document.getElementById('openchk'); if (oc) oc.onclick = e => { e.preventDefault(); tab('tree'); showChecklist(); };
+}
+function tab(t) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.getElementById('overview').style.display = t === 'overview' ? 'block' : 'none';
+  document.getElementById('treeview').style.display = t === 'tree' ? 'flex' : 'none';
+  localStorage.setItem('hypotree-tab', t);
+  if (t === 'tree') requestAnimationFrame(fit);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => tab(b.dataset.tab));
+overview();
+
 // ---------- pan / zoom
 const svg = document.getElementById('svg'); let view = { x: 0, y: 0, k: 1 };
 const apply = () => vp.setAttribute('transform', `translate(${view.x},${view.y}) scale(${view.k})`);
 function fit() {
+  if (!svg.clientWidth) return;
   const b = vp.getBBox(), w = svg.clientWidth, h = svg.clientHeight;
   view.k = Math.min(1.2, (w - 40) / b.width, (h - 60) / b.height);
   view.x = (w - b.width * view.k) / 2 - b.x * view.k; view.y = (h - b.height * view.k) / 2 - b.y * view.k; apply();
@@ -216,9 +333,10 @@ addEventListener('mousemove', e => { if (drag) { view.x = e.clientX - drag.x; vi
 addEventListener('mouseup', () => drag = null);
 document.getElementById('fit').onclick = fit;
 addEventListener('resize', fit);
-fit();
-if (location.hash === '#checklist') showChecklist();
-else if (location.hash && by[location.hash.slice(1)]) show(location.hash.slice(1));
+const hash = location.hash.slice(1);
+if (hash === 'checklist') { tab('tree'); showChecklist(); }
+else if (hash && by[hash]) { tab('tree'); show(hash); }
+else tab(localStorage.getItem('hypotree-tab') || 'overview');
 
 // ---------- auto reload (picks up re-renders)
 const auto = document.getElementById('auto');

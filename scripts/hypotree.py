@@ -83,6 +83,7 @@ def cmd_init(a):
     write_new(os.path.join(ws, "HUMAN.md"), fill("HUMAN.md", TITLE=a.title, DATE=today))
     if not os.path.exists(tree_path(ws)):
         tree = {"schema": "hypotree/1", "title": a.title, "goal": goal, "updated": now(),
+                "phase": 0,
                 "acceptance": [],
                 "nodes": [{"id": "G", "title": goal[:60], "kind": "goal", "status": "doing"}]}
         save(ws, tree)
@@ -197,6 +198,9 @@ def check(tree, ws=None):
         for ev in r.get("evidence", []) if ws else []:
             if not re.match(r"^[a-z]+://", ev) and not os.path.exists(os.path.join(ws, ev)):
                 W.append(f"{i}: evidence not found: {ev}")
+    ph = tree.get("phase")
+    if ph is not None and (not isinstance(ph, int) or not 0 <= ph <= 6):
+        E.append("phase must be an integer 0-6 (0 frame, 1 decompose, 2 triage, 3 plan, 4 execute, 5 verify, 6 close)")
     # triage / skipped / covers
     acc = tree.get("acceptance", [])
     acc_ids = set()
@@ -341,7 +345,13 @@ def cmd_render(a):
     ready = [n["id"] for n in ready_nodes(tree)]
     with open(os.path.join(SKILL, "assets", "tree_template.html"), encoding="utf-8") as f:
         tpl = f.read()
-    data = json.dumps({"tree": tree, "ready": ready, "errors": E, "warnings": W}, ensure_ascii=False)
+    docs = {}
+    for key, name in (("problem", "PROBLEM.md"), ("human", "HUMAN.md"), ("log", "LOG.md")):
+        fp = os.path.join(ws, name)
+        if os.path.exists(fp):
+            with open(fp, encoding="utf-8") as f:
+                docs[key] = f.read()
+    data = json.dumps({"tree": tree, "ready": ready, "errors": E, "warnings": W, "docs": docs}, ensure_ascii=False)
     data = data.replace("</", "<\\/")
     out = tpl.replace("/*__DATA__*/null", data).replace("__TITLE__", html.escape(tree.get("title", "hypotree")))
     path = os.path.join(ws, a.out)

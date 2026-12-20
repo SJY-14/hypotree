@@ -8,6 +8,7 @@
   "title": "Why do printed parts warp?",
   "goal": "Warp < 0.3 mm on the 120 mm test bar",
   "updated": "2027-01-05T14:20:00+09:00",
+  "phase": 4,
   "acceptance": [
     { "id": "A1", "criterion": "Warp < 0.3 mm on 3 consecutive test bars",
       "verify": "Feeler gauge on a flat plate, photos in results/", "verifier": "user", "status": "open" }
@@ -28,6 +29,18 @@
   ]
 }
 ```
+
+## Top-level fields
+`title`, `goal`, `updated`, `phase`, `acceptance`, and `nodes`. `phase` is an integer from 0 to 6:
+- 0 frame
+- 1 decompose
+- 2 triage
+- 3 plan
+- 4 execute
+- 5 verify
+- 6 close
+
+It drives the phase indicator in the Overview tab.
 
 ## Node fields
 

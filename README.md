@@ -30,7 +30,7 @@ hypotree gives an AI agent a fixed way to work **with** you, the way a good coll
 - **Triage like an engineer.** Every piece is marked `now`, `later`, or `skip`. Each skip states the risk you accept.
 - **A plan shaped like a tree.** Most nodes are plain tasks that get finished. Where something is genuinely unknown, a hypothesis or decision node branches on true / false / option. Branches that aren't taken stay visible.
 - **Anti-hallucination.** Every fact carries a tag: measured, cited (source opened and quoted), user-set, model knowledge (unverified), or estimate. Only measured and cited facts count as evidence. Key numbers are recomputed. Important results are falsified independently.
-- **Live progress view.** `TREE.html` is a single offline file that shows status, verdicts, evidence links, the checklist, and what can start right now.
+- **Live progress view.** `TREE.html` is one offline file with two tabs. **Overview** summarizes the whole effort on one page: the definition, key concepts, phase, progress, checklist, triage, your open prompts and insights, and recent decisions. **Tree** shows the branching plan with status, verdicts, and evidence links.
 
 ## How it works
 

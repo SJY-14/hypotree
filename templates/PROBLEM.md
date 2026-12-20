@@ -15,6 +15,12 @@ The checklist lives in `tree.json` → `acceptance`, and `render` copies it to `
 
 See `references/verification.md`.
 
+## Key concepts
+Define the terms, quantities, and mental models this problem uses, so everyone (and every subagent) means the same thing. Keep each one to a single line.
+
+| Concept | Meaning here | Source / origin |
+|---|---|---|
+
 ## Constraints
 - Budget:
 - Time:
