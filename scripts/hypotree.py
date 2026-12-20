@@ -15,10 +15,18 @@ Update (each one saves tree.json, validates, and re-renders)
   hypotree.py accept   <dir> <A#>   key=value ...   e.g. criterion="..." verify="..." status=pass evidence=...
   hypotree.py meta     <dir> key=value ...          e.g. phase=4 size=S goal="..."
 
+Delegate (one writer: only the coordinator edits tree.json; workers write results/REPORT.md)
+  hypotree.py detect   <dir>                        which orchestrators / agent CLIs are available
+  hypotree.py handoff  <dir> <NODE> [--backend auto|orca|herdr|native|none]
+                                                    write problems/<node>/HANDOFF.md + print the launch recipe
+  hypotree.py collect  <dir> <NODE> [--apply]       read the worker's REPORT.md; --apply records it after you checked it
+
 Setting a verdict on a hypothesis or decision prunes the children on the other branches automatically.
 List values are comma-separated. Use key+=value to append to a list.
 """
 import argparse
+import shutil
+import subprocess
 import datetime as dt
 import html
 import json
@@ -42,12 +50,16 @@ CLOSED = {"pruned", "skipped"}
 HYP_BRANCHES = {"true", "false", "inconclusive"}
 BRANCHING = {"hypothesis", "decision"}
 ID_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_.-]{0,31}$")
-SLUG_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,48}$")
+SLUG_RE = re.compile(r"^[^\W_][\w.-]{0,63}$", re.UNICODE)
+KIND_TAG = {"task": "task", "design": "design", "build": "build", "measure": "measure", "question": "q",
+            "hypothesis": "hyp", "decision": "decide", "milestone": "ms"}
+STOP = {"a", "an", "the", "of", "to", "for", "and", "or", "in", "on", "at", "is", "are", "be", "with", "by",
+        "from", "into", "that", "this", "it", "its", "if", "whether"}
 LIST_FIELDS = {"depends_on", "covers", "options", "evidence"}
-NODE_KEYS = {"title", "kind", "status", "parent", "branch", "owner", "triage", "note", "problem",
+NODE_KEYS = {"title", "kind", "status", "parent", "branch", "owner", "triage", "note", "problem", "worker",
              "claim", "test", "pass", "fail", "summary", "verdict"} | LIST_FIELDS
 ACC_KEYS = {"criterion", "verify", "verifier", "status", "note", "evidence"}
-META_KEYS = {"title", "goal", "size", "phase"}
+META_KEYS = {"title", "goal", "size", "phase", "orchestrator", "max_workers"}
 # origin tags / words that mark something as not yet verified (backticked mentions are ignored)
 UNVERIFIED_RE = re.compile(r"(?<!`)(\[model knowledge[^\]]*\]|\[estimate[^\]]*\]|\[user-reported[^\]]*\]|\bunconfirmed\b)(?!`)")
 
@@ -100,6 +112,13 @@ def write_new(path, text):
     with open(path, "w", encoding="utf-8") as f:
         f.write(text)
     print(f"  create {path}")
+
+
+def slugify(title, kind):
+    """Readable folder slug: <kind-tag>-<up to 5 meaningful words>, e.g. hyp-crack-starts-layer-line."""
+    words = [w for w in re.findall(r"[^\W_]+", str(title).lower(), re.UNICODE) if w not in STOP]
+    slug = "-".join([KIND_TAG.get(kind, "task")] + words[:5])
+    return slug[:60].rstrip("-")
 
 
 def split_list(v):
@@ -240,6 +259,8 @@ def check(tree, ws=None):
         if ws and n.get("problem"):
             if not os.path.isfile(os.path.join(ws, n["problem"], "BRIEF.md")):
                 W.append(f"{i}: {n['problem']}/BRIEF.md missing")
+            if not os.path.basename(str(n["problem"]).rstrip("/")).startswith(i + "-"):
+                W.append(f"{i}: folder {n['problem']!r} should be named '{i}-<kind>-<what>' so it can be found by id")
         for ev in r.get("evidence", []) or []:
             check_ref(f"{i}", ev, ws, E, W)
         t = n.get("triage")
@@ -252,6 +273,9 @@ def check(tree, ws=None):
         E.append("size must be S, M, or L")
     if tree.get("size") is None:
         W.append("no size yet (Phase 0: propose S/M/L to the user, then: hypotree.py meta <dir> size=M)")
+    mw = tree.get("max_workers")
+    if mw is not None and (not isinstance(mw, int) or isinstance(mw, bool) or mw < 1):
+        E.append("max_workers must be a positive integer")
     ph = tree.get("phase")
     if ph is not None and (not isinstance(ph, int) or isinstance(ph, bool) or not 0 <= ph <= 6):
         E.append("phase must be an integer 0-6 (0 frame, 1 decompose, 2 triage, 3 plan, 4 execute, 5 verify, 6 close)")
@@ -458,9 +482,10 @@ def cmd_add(a):
         sys.exit(f"node {a.id} already exists (use: hypotree.py set {ws} {a.id} key=value)")
     node = {"id": a.id, "title": a.title, "kind": a.kind, "status": "todo"}
     if not a.no_folder:
-        if not SLUG_RE.match(a.slug or ""):
-            sys.exit("--slug is required (letters, digits, - _ .) unless --no-folder")
-        folder = f"problems/{a.id}-{a.slug}"
+        slug = a.slug or slugify(a.title, a.kind)
+        if not SLUG_RE.match(slug):
+            sys.exit(f"slug {slug!r}: use letters, digits, - _ . (pass --slug)")
+        folder = f"problems/{a.id}-{slug}"
         brief = "BRIEF_hypothesis.md" if a.kind == "hypothesis" else "BRIEF.md"
         write_new(os.path.join(ws, folder, "BRIEF.md"),
                   fill(brief, ID=a.id, TITLE=a.title, KIND=a.kind, FOLDER=folder, COVERS=a.covers or "TBD"))
@@ -558,10 +583,10 @@ def cmd_meta(a):
     ws = a.dir
     tree = load(ws)
     for key, _, val in parse_assignments(a.pairs, META_KEYS):
-        if key == "phase":
+        if key in ("phase", "max_workers"):
             if not val.isdigit():
-                sys.exit("phase must be 0-6")
-            tree["phase"] = int(val)
+                sys.exit(f"{key} must be a non-negative integer")
+            tree[key] = int(val)
         else:
             tree[key] = val
     after_change(ws, tree)
@@ -601,7 +626,11 @@ def cmd_status(a):
           f"{done}/{len(live)} live nodes done  " + "  ".join(f"{k}={v}" for k, v in sorted(c.items())))
     for i, n in by.items():
         if n.get("status") in ("doing", "blocked") and n.get("kind") != "goal":
-            print(f"  {n['status']:8} {i:6} {n.get('title', '')}  {n.get('note', '')}")
+            w = f"  [{n['worker']}]" if n.get("worker") else ""
+            print(f"  {n['status']:8} {i:6} {n.get('title', '')}{w}  {n.get('note', '')}")
+            rp = os.path.join(ws, n.get("problem") or "-", "results", "REPORT.md")
+            if n.get("worker") and n.get("status") == "doing" and os.path.exists(rp):
+                print(f"           report ready: hypotree.py collect {ws} {i}")
     acc = [x for x in tree.get("acceptance", []) or [] if isinstance(x, dict)]
     ac = Counter(x.get("status", "open") for x in acc)
     print(f"acceptance: {len(acc)} items  " + "  ".join(f"{k}={v}" for k, v in sorted(ac.items())))
@@ -616,6 +645,180 @@ def cmd_status(a):
     if um:
         print("unverified/unconfirmed mentions: " + ", ".join(f"{p} ({n})" for p, n in um))
     print("startable:", ", ".join(n["id"] for n in ready_nodes(tree)) or "-")
+
+
+# ---------------------------------------------------------------- delegation
+BACKENDS = ("orca", "herdr", "native", "none")
+
+
+def detect_backends():
+    """What can run workers here. Only looks for executables; never starts anything."""
+    found = {}
+    if shutil.which("orca"):
+        ok = False
+        try:
+            r = subprocess.run(["orca", "status"], capture_output=True, text=True, timeout=8)
+            ok = r.returncode == 0
+        except Exception:
+            pass
+        found["orca"] = "running" if ok else "installed (orca status failed; is the Orca app open?)"
+    if shutil.which("herdr"):
+        found["herdr"] = "installed"
+    for cli in ("claude", "codex", "gemini", "agy", "opencode"):
+        if shutil.which(cli):
+            found[cli] = "agent CLI"
+    return found
+
+
+def pick_backend(found):
+    if found.get("orca") == "running":
+        return "orca"
+    if "herdr" in found:
+        return "herdr"
+    return "native"
+
+
+def cmd_detect(a):
+    found = detect_backends()
+    for k, v in found.items():
+        print(f"  {k:9} {v}")
+    if not found:
+        print("  no orchestrator or agent CLI found")
+    tree = load(a.dir) if a.dir else {}
+    print(f"suggested backend: {tree.get('orchestrator') or pick_backend(found)}  "
+          f"(store your choice: hypotree.py meta <dir> orchestrator=<{'|'.join(BACKENDS)}>)")
+    print("other-model CLIs for independent falsification: "
+          + (", ".join(c for c in ("agy", "gemini", "codex") if c in found) or "none found (ask the user to review)"))
+
+
+REPORT_FORMAT = """status: done            # or: blocked
+verdict:                # hypothesis: true | false | inconclusive ; decision analysis: leave empty
+summary: One or two sentences.
+evidence:
+- results/...
+unverified:
+- anything still unconfirmed, with what would confirm it
+surprises:
+- anything that might change the plan
+"""
+
+
+def cmd_handoff(a):
+    ws = os.path.abspath(a.dir)
+    tree = load(ws)
+    n = node_index(tree).get(a.node)
+    if n is None:
+        sys.exit(f"no node {a.node!r}")
+    if not n.get("problem"):
+        sys.exit(f"{a.node} has no folder; create one (hypotree.py add ... without --no-folder) before delegating")
+    folder = os.path.join(ws, n["problem"])
+    with open(os.path.join(folder, "BRIEF.md"), encoding="utf-8") as f:
+        brief = f.read()
+    text = f"""# Worker handoff: {a.node}: {n.get('title', '')}
+
+You are a worker on one subproblem of a larger engineering problem. The coordinator will check your work.
+
+- Workspace: `{ws}`
+- Your folder: `{folder}`
+- Write everything inside your folder, plus only the paths listed under "May also modify" in the brief.
+- **Do not edit** `tree.json`, `PROBLEM.md`, `HUMAN.md`, `LOG.md`, or other problem folders. The coordinator owns them.
+- When you finish or get blocked, write `{folder}/results/REPORT.md` in exactly this format:
+
+```
+{REPORT_FORMAT}```
+
+- Do not stop early: if done-checks are still open, work through `unconfirmed` items, then widen your checks, then try to break your own result.
+- Never invent numbers, part numbers, prices, or sources. Write `unconfirmed` instead.
+
+---
+
+{brief}"""
+    hp = os.path.join(folder, "HANDOFF.md")
+    with open(hp, "w", encoding="utf-8") as f:
+        f.write(text)
+    if a.node not in {r["id"] for r in ready_nodes(tree)}:
+        print(f"  note   {a.node} is not startable yet (prerequisites or verdicts pending); hand it off only when `ready` lists it")
+    backend = a.backend if a.backend != "auto" else (tree.get("orchestrator") or pick_backend(detect_backends()))
+    name = os.path.basename(n["problem"])[:40]
+    print(f"  wrote {hp}")
+    print(f"  backend: {backend}   (details: <skill>/references/orchestration.md)")
+    if backend == "orca":
+        print("  1. read the current guide once:      orca skills get orchestration")
+        print(f"  2. start the worker:                 orca orchestration worker-start --spec-file '{hp}' --agent claude \\")
+        print(f"        --name {name} --task-title '{a.node} {n.get('title', '')[:40]}'   (+ --worktree new-child if it edits a git repo)")
+        print("  3. record it:                        hypotree.py set <dir> " + a.node + " status=doing worker=orca:<dispatch-id>")
+        print("  4. end your turn; when woken:        orca orchestration worker-show --dispatch <id>  →  hypotree.py collect")
+    elif backend == "herdr":
+        print("  1. read the current guide once:      herdr --skill")
+        print(f"  2. open a pane, then:                herdr agent start {name} --kind claude --pane <pane-id>")
+        print(f"  3. hand over:                        herdr agent prompt {name} 'Read {hp} and do exactly what it says.'")
+        print("  4. record it:                        hypotree.py set <dir> " + a.node + f" status=doing worker=herdr:{name}")
+        print(f"  5. wait / read:                      herdr agent wait {name} --until idle ; herdr agent read {name}")
+    elif backend == "native":
+        print(f"  give your own subagent tool (Task, delegate, spawn...) the full text of {hp} as its prompt;")
+        print("  then: hypotree.py set <dir> " + a.node + " status=doing worker=native")
+    else:
+        print(f"  no workers: do it yourself, following {hp}")
+
+
+def parse_report(path):
+    rep, key = {}, None
+    with open(path, encoding="utf-8") as f:
+        for raw in f:
+            line = raw.split("  #")[0].rstrip()
+            m = re.match(r"^([a-z]+):\s*(.*)$", line)
+            if m:
+                key = m.group(1)
+                rep[key] = m.group(2).strip()
+                if not rep[key]:
+                    rep[key] = []
+            elif key and re.match(r"^\s*-\s+", line):
+                if not isinstance(rep[key], list):
+                    rep[key] = [rep[key]] if rep[key] else []
+                rep[key].append(re.sub(r"^\s*-\s+", "", line))
+    return rep
+
+
+def cmd_collect(a):
+    ws = a.dir
+    tree = load(ws)
+    n = node_index(tree).get(a.node)
+    if n is None or not n.get("problem"):
+        sys.exit(f"{a.node}: no such node with a folder")
+    rp = os.path.join(ws, n["problem"], "results", "REPORT.md")
+    if not os.path.exists(rp):
+        sys.exit(f"no report yet: {rp}")
+    r = parse_report(rp)
+    for k in ("status", "verdict", "summary", "evidence", "unverified", "surprises"):
+        print(f"  {k:10} {r.get(k, '')}")
+    ev = [os.path.join(n["problem"], e) if e.startswith("results/") else e for e in (r.get("evidence") or []) if isinstance(r.get("evidence"), list)]
+    missing = [e for e in ev if not re.match(r"^https?://", e) and not os.path.exists(os.path.join(ws, e))]
+    if missing:
+        print("  MISSING evidence files: " + ", ".join(missing))
+    unv = [x for x in (r.get("unverified") or []) if isinstance(r.get("unverified"), list) and x.strip() and x.strip() != "none"]
+    if unv:
+        print("  NOTE: the worker lists unverified items; the node should not be 'done' if the result depends on them")
+    if not a.apply:
+        print("  Check the evidence yourself (open sources, recompute load-bearing numbers), then re-run with --apply.")
+        return
+    st = r.get("status") if r.get("status") in ("done", "blocked") else "blocked"
+    if missing:
+        st = "blocked"
+    n["status"] = st
+    res = n.setdefault("result", {})
+    if isinstance(r.get("summary"), str) and r["summary"]:
+        res["summary"] = r["summary"]
+    if ev:
+        res["evidence"] = ev
+    if st == "blocked":
+        n["note"] = "; ".join(unv) or ("missing evidence: " + ", ".join(missing) if missing else "worker reported blocked")
+    v = r.get("verdict") if isinstance(r.get("verdict"), str) else ""
+    if v and st == "done":
+        ns = argparse.Namespace(dir=ws, node=a.node, pairs=[f"verdict={v}"])
+        save(ws, tree)
+        cmd_set(ns)
+        return
+    after_change(ws, tree)
 
 
 def render(ws, out="TREE.html", quiet=False):
@@ -643,6 +846,9 @@ def render(ws, out="TREE.html", quiet=False):
     cpath = os.path.join(ws, "CHECKLIST.md")
     with open(cpath, "w", encoding="utf-8") as f:
         f.write(checklist_md(tree))
+    if os.path.isdir(os.path.join(ws, "problems")):
+        with open(os.path.join(ws, "problems", "INDEX.md"), "w", encoding="utf-8") as f:
+            f.write(index_md(tree))
     if not quiet:
         print(f"  render {path}  ({len(tree['nodes'])} nodes, {len(E)} errors, {len(W)} warnings)")
         print(f"  render {cpath}")
@@ -650,6 +856,50 @@ def render(ws, out="TREE.html", quiet=False):
 
 def cmd_render(a):
     render(a.dir, a.out)
+
+
+def tree_order(tree):
+    by = node_index(tree)
+    kids = {}
+    for i, n in by.items():
+        kids.setdefault(n.get("parent"), []).append(i)
+    out, seen = [], set()
+
+    def walk(i, depth):
+        if i in seen:
+            return
+        seen.add(i)
+        out.append((i, depth))
+        for c in kids.get(i, []):
+            walk(c, depth + 1)
+
+    for i, n in by.items():
+        if n.get("parent") not in by:
+            walk(i, 0)
+    for i in by:
+        walk(i, 0)
+    return out
+
+
+def index_md(tree):
+    """problems/INDEX.md: every node in tree order, with its folder, so humans and agents can find work by id."""
+    by = node_index(tree)
+    closed = closed_set(tree)
+    lines = [f"# Problem index: {tree.get('title', '')}", "",
+             "_Generated by `hypotree.py render`. Folders are named `<ID>-<kind>-<what>`._", "",
+             "| ID | Folder | Kind | Status | Owner / worker | Under | Title |", "|---|---|---|---|---|---|---|"]
+    for i, depth in tree_order(tree):
+        n = by[i]
+        if n.get("kind") == "goal":
+            continue
+        folder = n.get("problem")
+        flink = f"[{os.path.basename(folder)}]({os.path.basename(folder)}/BRIEF.md)" if folder else "—"
+        under = (n.get("parent") or "") + (f" ({n['branch']})" if n.get("branch") else "")
+        st = n.get("status", "?") + (" · closed branch" if i in closed and n.get("status") not in CLOSED else "")
+        who = " / ".join(x for x in (n.get("owner"), n.get("worker")) if x) or "—"
+        title = ("  " * max(depth - 1, 0)) + str(n.get("title", "")).replace("|", "\\|")
+        lines.append(f"| {i} | {flink} | {n.get('kind', '')} | {st} | {who} | {under} | {title} |")
+    return "\n".join(lines) + "\n"
 
 
 def checklist_md(tree):
@@ -691,7 +941,7 @@ def main():
     p.add_argument("--size", choices=["S", "M", "L"], help="problem size; propose it to the user in Phase 0")
     p.set_defaults(f=cmd_init)
     p = sp.add_parser("add"); p.add_argument("dir"); p.add_argument("--id", required=True)
-    p.add_argument("--slug"); p.add_argument("--title", required=True)
+    p.add_argument("--slug", help="folder name part after the id; default: <kind>-<words from title>"); p.add_argument("--title", required=True)
     p.add_argument("--kind", default="task", choices=sorted(KINDS - {"goal"}))
     p.add_argument("--triage", choices=sorted(TRIAGE)); p.add_argument("--covers", help="comma-separated acceptance ids")
     p.add_argument("--parent"); p.add_argument("--branch"); p.add_argument("--owner", choices=sorted(OWNERS))
@@ -708,6 +958,11 @@ def main():
         p = sp.add_parser(name); p.add_argument("dir"); p.set_defaults(f=f)
     p = sp.add_parser("render"); p.add_argument("dir"); p.add_argument("--out", default="TREE.html")
     p.set_defaults(f=cmd_render)
+    p = sp.add_parser("detect"); p.add_argument("dir", nargs="?"); p.set_defaults(f=cmd_detect)
+    p = sp.add_parser("handoff"); p.add_argument("dir"); p.add_argument("node")
+    p.add_argument("--backend", default="auto", choices=("auto",) + BACKENDS); p.set_defaults(f=cmd_handoff)
+    p = sp.add_parser("collect"); p.add_argument("dir"); p.add_argument("node"); p.add_argument("--apply", action="store_true")
+    p.set_defaults(f=cmd_collect)
     a = ap.parse_args()
     a.f(a)
 

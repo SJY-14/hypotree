@@ -12,6 +12,9 @@ Folder-per-problem exists so that any node can go to a fresh agent with nothing 
 ## Write scope
 A subagent writes inside its own problem folder. If the node delivers changes to the real system, such as code, CAD, firmware or a shared spec, list those exact paths in the brief under **"May also modify"**. Two parallel nodes must never list the same path. When results come back, the coordinator integrates them and records the integration as part of the node's evidence.
 
+## Orchestrators
+If Orca, herdr, or a native subagent tool is available, follow `references/orchestration.md`. It covers `handoff` → worker → `REPORT.md` → `collect`.
+
 ## No subagents available?
 Work through `ready` nodes yourself, one at a time, using the same brief as your instructions. Independent falsification then has to come from another model or from the user; record which one you used.
 

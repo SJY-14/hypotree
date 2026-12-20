@@ -191,6 +191,47 @@ class TestEvidenceAndClosing(Workspace):
         self.assertNotIn("P01", self.ready())
 
 
+class TestFoldersAndDelegation(Workspace):
+    def test_readable_folder_name_and_index(self):
+        run("add", self.ws, "--id", "P01", "--title", "Cracks start at a layer line", "--kind", "hypothesis")
+        self.assertEqual(self.node("P01")["problem"], "problems/P01-hyp-cracks-start-layer-line")
+        with open(os.path.join(self.ws, "problems", "INDEX.md"), encoding="utf-8") as f:
+            idx = f.read()
+        self.assertIn("P01-hyp-cracks-start-layer-line", idx)
+
+    def test_handoff_and_collect(self):
+        run("add", self.ws, "--id", "P01", "--title", "Measure cycle life", "--kind", "measure", "--owner", "subagent")
+        p = run("handoff", self.ws, "P01", "--backend", "native")
+        folder = os.path.join(self.ws, self.node("P01")["problem"])
+        self.assertTrue(os.path.isfile(os.path.join(folder, "HANDOFF.md")))
+        self.assertIn("full text", p.stdout)
+        run("set", self.ws, "P01", "status=doing", "worker=native")
+        with open(os.path.join(folder, "results", "log.csv"), "w") as f:
+            f.write("n,ok\n")
+        with open(os.path.join(folder, "results", "REPORT.md"), "w") as f:
+            f.write("status: done\nverdict:\nsummary: 10k cycles, no crack\nevidence:\n- results/log.csv\nunverified:\n- none\n")
+        self.assertIn("report ready", run("status", self.ws).stdout)
+        out = run("collect", self.ws, "P01").stdout
+        self.assertIn("--apply", out)
+        self.assertEqual(self.node("P01")["status"], "doing")       # nothing recorded without --apply
+        run("collect", self.ws, "P01", "--apply")
+        n = self.node("P01")
+        self.assertEqual(n["status"], "done")
+        self.assertEqual(n["result"]["evidence"], [n["problem"] + "/results/log.csv"])
+
+    def test_collect_missing_evidence_blocks(self):
+        run("add", self.ws, "--id", "P01", "--title", "Do it")
+        folder = os.path.join(self.ws, self.node("P01")["problem"])
+        with open(os.path.join(folder, "results", "REPORT.md"), "w") as f:
+            f.write("status: done\nsummary: x\nevidence:\n- results/nope.csv\n")
+        run("collect", self.ws, "P01", "--apply")
+        self.assertEqual(self.node("P01")["status"], "blocked")
+
+    def test_detect_runs(self):
+        out = run("detect", self.ws).stdout
+        self.assertIn("suggested backend", out)
+
+
 class TestRenderAndScan(Workspace):
     def test_render_out_path_and_title_marker(self):
         run("meta", self.ws, "title=Use __TITLE__ literally")

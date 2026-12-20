@@ -30,8 +30,13 @@ Ask the user where the workspace should live. A good default is `hypotree/<short
 ├── CHECKLIST.md    generated: acceptance checklist with evidence
 ├── HUMAN.md        role split, prompts for the human (Q#), human insights (H#); re-read every phase
 ├── LOG.md          dated decisions, disagreements, surprises, corrections
-└── problems/P01-slug/   BRIEF.md · NOTES.md · results/   (sizes M and L; size S usually needs none)
+└── problems/
+    ├── INDEX.md                         generated: every node in tree order with its folder, status, worker
+    ├── P01-hyp-crack-starts-layer-line/ BRIEF.md · NOTES.md · results/ (REPORT.md from a worker) · HANDOFF.md
+    └── P03-design-fillet-boss-root/     (sizes M and L; size S usually needs no folders)
 ```
+
+**Folder names are readable**: `<ID>-<kind>-<what>`, for example `P03-design-fillet-boss-root`. The ID comes first, so you can find a folder by ID. The kind tag says what sort of work it is. The last part says what the work is about, in 2–5 words. `add` builds the name from the title automatically. Pass `--slug` to choose it yourself, and keep it short and meaningful. For a sub-split, use IDs that show the parent (`P03a`, `P03b`).
 
 | Command | Use |
 |---|---|
@@ -40,7 +45,8 @@ Ask the user where the workspace should live. A good default is `hypotree/<short
 | `set <dir> P01 status=done summary="..." evidence=results/x.csv verdict=false` | update a node. A verdict automatically prunes the branches that were not taken |
 | `accept <dir> A1 criterion="..." verify="..." verifier=user status=pass evidence=...` | create or update a checklist item |
 | `meta <dir> phase=4 size=M` | set the phase, size, goal, or title |
-| `validate <dir>` · `ready <dir>` · `status <dir>` · `render <dir>` | check · list what can start now · show progress and what needs the human · regenerate the HTML |
+| `validate <dir>` · `ready <dir>` · `status <dir>` · `render <dir>` | check · list what can start now · show progress, workers, and what needs the human · regenerate the HTML and `problems/INDEX.md` |
+| `detect <dir>` · `handoff <dir> P01` · `collect <dir> P01 [--apply]` | find orchestrators (Orca, herdr, agent CLIs) · write the worker's `HANDOFF.md` and print the launch recipe · read the worker's `REPORT.md`, then record it after you have checked it |
 
 `set`, `accept`, `meta`, and `add` save, validate, and re-render automatically. Prefer them over editing `tree.json` by hand. If you do hand-edit, run `validate` and `render` afterwards. Keep `phase` and the `> **Status:**` line in `PROBLEM.md` current, because the Overview tab shows both.
 
@@ -160,7 +166,9 @@ Now create the nodes, using `add` with `--parent`, `--branch`, `--triage`, `--co
 
 Fill in each brief (`references/delegation.md`). If the node delivers files outside its folder (code, CAD, a shared spec), list them under "May also modify".
 
-Run `meta phase=3`, open `TREE.html`, and walk the user through it. Gate: the user agrees with the first steps.
+**Execution plan.** Run `detect`. If an orchestrator (Orca, herdr) or the host's own subagent tool is available and the size calls for subagents, add a short execution plan to the proposal: which nodes run in parallel, on which backend and agent, who does the independent falsification (preferably a different model family), `max_workers`, and the expected usage. See `references/orchestration.md`. Once the user agrees, store the choice (`meta orchestrator=… max_workers=…`) and do not ask again in Phase 4.
+
+Run `meta phase=3`, open `TREE.html`, and walk the user through it. Gate: the user agrees with the first steps and the execution plan.
 
 ## Phase 4 — Execute (finish things)
 
@@ -170,7 +178,13 @@ Loop until the checklist can pass:
    - Copy the relevant `H#` entries into the brief and cite them as `[human H#]`.
    - An insight is guidance, not evidence. If a decision rests on an `H#` alone, say so in the result. If evidence contradicts it, raise it with the human.
    - When something is outside your strengths, add a `Q#` instead of guessing.
-1. Run `ready`. Hand independent `agent` and `subagent` nodes to subagents in parallel, each with its `BRIEF.md`. If your environment has no subagents, work through the nodes yourself in `ready` order. `owner: user` and `decision` nodes go to the human (see the gates).
+1. Run `ready`. For independent `subagent` nodes, follow the agreed execution plan (`references/orchestration.md`):
+   1. Run `handoff`.
+   2. Start up to `max_workers` workers on the chosen backend (Orca, herdr, or native subagents).
+   3. Record each one with `set … status=doing worker=<backend>:<id>`.
+   4. End your turn, or keep working on other nodes, until a worker reports back.
+
+   When a worker finishes, run `collect`, check its evidence, then run `collect --apply`. Only the coordinator writes `tree.json`. With no orchestrator, work through the nodes yourself in `ready` order. `owner: user` and `decision` nodes go to the human (see the gates).
 2. **Do the work to completion.** A node is `done` only when its done-checks are met and its evidence exists. A draft is not done.
 3. **Check knowledge as you go** (`references/verification.md`):
    - Open the source for every fact the result depends on. Quote the exact text, including its conditions and footnotes, and save a copy under `results/sources/` when you can.

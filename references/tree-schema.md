@@ -32,7 +32,7 @@
 ```
 
 ## Top-level fields
-`title`, `goal`, `updated`, `size` (`S`, `M`, or `L`; see SKILL.md, "Scale to the problem"), `phase`, `acceptance`, and `nodes`. `phase` is an integer from 0 to 6:
+`title`, `goal`, `updated`, `orchestrator` (`orca`, `herdr`, `native`, or `none`), `max_workers`, `size` (`S`, `M`, or `L`; see SKILL.md, "Scale to the problem"), `phase`, `acceptance`, and `nodes`. `phase` is an integer from 0 to 6:
 - 0 frame
 - 1 decompose
 - 2 triage
@@ -57,7 +57,8 @@ It drives the phase indicator in the Overview tab.
 | `branch` | children of `hypothesis` / `decision` | Always a **string**. For hypotheses: `"true"`, `"false"`, or `"inconclusive"`. For decisions: an option name |
 | `depends_on` | no | List of IDs that must be `done` first. These are extra edges outside the tree, drawn dashed |
 | `owner` | no | `user`, `agent`, or `subagent` |
-| `problem` | no | Path of the problem folder, relative to the workspace |
+| `worker` | no | Who is running the node right now, e.g. `orca:ctx_8a1…`, `herdr:P03-design-fillet`, `native` |
+| `problem` | no | Path of the problem folder, relative to the workspace. Named `problems/<ID>-<kind>-<what>` |
 | `claim`, `test`, `pass`, `fail` | `hypothesis` | The falsifiable statement and how it is judged |
 | `options` | `decision` | Required list of option names. Children's `branch` values and the verdict must come from this list |
 | `result.summary` | when `done` | One or two sentences |

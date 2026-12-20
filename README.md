@@ -26,7 +26,8 @@ hypotree gives an AI agent a fixed way to work **with** you, the way a good coll
 - **Checklist before solving.** Acceptance criteria are written and locked up front. Each one says how it will be verified and what evidence it needs. The problem isn't "solved" until each item passes, checked by someone other than whoever did the work.
 - **Proposes, doesn't just ask.** The agent drafts 2–3 ways to split the problem, recommends one, and lets you push back.
 - **Plays to both strengths.** The agent says where it is strong (breadth, search, calculation, consistency, parallel work) and where you are (abstraction, intent, tacit knowledge, taste, judgment). It asks you concrete questions in those areas, and offers a draft answer for each one. Your answers are kept in `HUMAN.md`, which the agent re-reads in every phase and passes to subagents.
-- **One folder per subproblem.** Each folder has a self-contained `BRIEF.md`, so it can go straight to a subagent.
+- **One readable folder per subproblem.** Folders are named `P03-design-fillet-boss-root` (`<ID>-<kind>-<what>`). `problems/INDEX.md` lists them all in tree order. Each folder holds a self-contained `BRIEF.md`, so it can go straight to a subagent.
+- **Orchestrates workers for you.** If **Orca**, **herdr**, or a native subagent tool is available, the agent proposes an execution plan once (which nodes run in parallel, where, and which other model falsifies the results). After that it dispatches the startable nodes itself. Workers get a `HANDOFF.md` and answer with a `REPORT.md`. The coordinator checks the evidence before recording anything, and it is the only one that writes the plan.
 - **Triage like an engineer.** Every piece is marked `now`, `later`, or `skip`. Each skip states the risk you accept.
 - **A plan shaped like a tree.** Most nodes are plain tasks that get finished. Where something is genuinely unknown, a hypothesis or decision node branches on true / false / option. Branches that aren't taken stay visible.
 - **Anti-hallucination.** Every fact carries an origin tag. Only facts that were **measured**, or **cited** from a source someone actually opened and quoted, count as evidence. These tags never close a checklist item: simulated, user-reported, model-knowledge, estimate. Every load-bearing number is recomputed. Important verdicts and every costly step get falsified independently, preferably by a different model family. `status` reports the unverified mentions left in each file.
@@ -93,8 +94,9 @@ python3 $H ready    ./hypotree/brackets   # what can start now, in parallel
 | `references/hypotheses.md` | Writing hypotheses that can fail |
 | `references/peer-protocol.md` | How to propose, disagree, and report as a peer |
 | `references/delegation.md` | Briefs, parallel subagents, verifying results |
+| `references/orchestration.md` | Running nodes on Orca, herdr, or native subagents: handoff, report, collect, limits |
 | `templates/` | `PROBLEM.md`, `HUMAN.md`, `BRIEF.md`, the hypothesis brief, `LOG.md` |
-| `scripts/hypotree.py` | `init` · `add` · `set` · `accept` · `meta` · `validate` · `ready` · `status` · `render` |
+| `scripts/hypotree.py` | `init` · `add` · `set` · `accept` · `meta` · `validate` · `ready` · `status` · `render` · `detect` · `handoff` · `collect` |
 | `tests/` | Standard-library unit tests (CI on Python 3.8–3.13) |
 | `assets/tree_template.html` | The offline tree viewer |
 

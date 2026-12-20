@@ -231,7 +231,7 @@ function show(id) {
    ${r.verdict ? `<dt>Verdict</dt><dd class="verdict" style="color:${vc}">${esc(r.verdict)}</dd>` : ''}
    ${row('Result', esc(r.summary))}${row('Evidence', arr(r.evidence).map(link).join('<br>'))}
    ${row('Brief', n.problem ? link(str(n.problem) + '/BRIEF.md') : '')}${row('Depends on', arr(n.depends_on).map(goLink).join(', '))}
-   ${row('Covers', arr(n.covers).map(esc).join(', '))}${row('Children', ch)}${row('Note', esc(n.note))}</dl>`;
+   ${row('Covers', arr(n.covers).map(esc).join(', '))}${row('Worker', esc(n.worker))}${row('Children', ch)}${row('Note', esc(n.note))}</dl>`;
   side.classList.add('open');
   side.querySelector('.close').onclick = () => { side.classList.remove('open'); store.sset('hypotree-sel', ''); document.querySelectorAll('.node').forEach(g => g.classList.remove('sel')); };
   bindGo(side);
@@ -347,7 +347,7 @@ function overview() {
   const roleTbl = substance(str(Hm[hk('role')]).split('\n').filter(l => /^\s*\|/.test(l)).join('\n'));
   const logBlocks = L.split(/\n(?=## )/).filter(b => b.startsWith('## ')).slice(0, 3);
   const blocked = nodes.filter(n => n.status === 'blocked'), doing = nodes.filter(n => n.status === 'doing' && n.kind !== 'goal');
-  const nlist = a => a.length ? '<ul class="list">' + a.map(n => nl(n, n.note ? '— ' + esc(n.note) : '')).join('') + '</ul>' : '<div class="empty">none</div>';
+  const nlist = a => a.length ? '<ul class="list">' + a.map(n => nl(n, [n.worker ? '⚙ ' + esc(n.worker) : '', n.note ? '— ' + esc(n.note) : ''].filter(Boolean).join(' '))).join('') + '</ul>' : '<div class="empty">none</div>';
   const accOpen = ACC.filter(c => (c.status || 'open') === 'open' || c.status === 'fail');
   const UV = arr(DATA.unverified);
   document.getElementById('overview').innerHTML = '<div class="grid">' +
