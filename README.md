@@ -39,7 +39,7 @@ frame + acceptance checklist → decompose → triage → plan tree → execute 
                     ↑_________ re-plan when a result contradicts the plan _________|
 ```
 
-Planning (frame → plan tree) and the final verification are gated: you agree before the agent moves on. Execution runs on its own, and stops only when a result contradicts the plan, a decision is needed, or the budget runs out.
+The agent sizes the problem first: **S** (hours), **M** (days), or **L** (weeks). The size sets how many gates there are, how many questions you are asked, and how heavy verification is, so a small problem stays light. For size M, planning (frame → plan tree) and the final verification are gated: you agree before the agent moves on. Execution runs on its own, and stops only when a result contradicts the plan, a decision is needed, or the budget runs out.
 
 ```
 my-problem/

@@ -71,9 +71,26 @@ Run `validate` and then `render` after every edit to `tree.json` or to the works
 
 Keep `tree.json` → `phase` (0–6) and the `> **Status:**` line at the top of `PROBLEM.md` current, because the Overview tab reads both.
 
+## Scale to the problem
+
+In Phase 0, judge the size of the problem and propose it to the user. Store it in `tree.json` → `size`. The size sets how many gates there are, how many questions you ask, how deep the tree goes, and how heavy verification is. Match the effort to the problem: a small problem should not feel like a project.
+
+| Size | Typical problem | Gates | Questions to the human | Tree and delegation | Verification |
+|---|---|---|---|---|---|
+| **S** | hours; 3 or fewer subproblems | Phases 0–3 go out as **one proposal**, approved once | 0–1 | one level of branches; no subagents | 3–5 checklist items; the user spot-checks |
+| **M** | a day to a few days; 4–10 subproblems | the full flow below (4 planning gates) | 1–3 per round | parallel subagents only where they clearly help | 5–10 items; independent falsification for verdicts that prune branches |
+| **L** | weeks; more than 10 subproblems, or costly or irreversible steps | every gate, plus time and usage budget gates | 1–3 per round, over several rounds | parallel subagents; re-split big nodes | 10–15 items; independent falsification before every pruning verdict and every costly step; a periodic summary in `LOG.md` |
+
+- The size can change. If results show that the problem is bigger, or smaller, than it looked, propose re-sizing and record it in `LOG.md`.
+- When unsure, start one size smaller and move up when it becomes necessary.
+- Size never relaxes the core rules:
+  - the checklist is written first;
+  - facts carry their sources;
+  - nothing is declared done without evidence.
+
 ## Gates
 
-| Phases | Gate |
+| Phases | Gate (size M; see above for S and L) |
 |---|---|
 | 0–3 (frame → plan tree) | **Strict.** Each phase ends only when the user agrees. Record the agreement in `LOG.md`. |
 | 4 (execute) | **Run on your own.** Go back to the user only when a result contradicts the plan or the checklist, a decision node is reached, or a time or cost budget runs out. |
@@ -81,7 +98,7 @@ Keep `tree.json` → `phase` (0–6) and the `> **Status:**` line at the top of 
 
 ## Phase 0 — Frame, and write the acceptance checklist
 
-Agree on what "solved" means **before** solving anything.
+Agree on what "solved" means **before** solving anything. Also propose a size: S, M, or L.
 
 1. Restate the problem in one sentence and ask the user to correct it.
 2. Draft `PROBLEM.md`:

@@ -269,7 +269,9 @@ const PH = ['Frame + checklist', 'Decompose', 'Triage', 'Plan tree', 'Execute', 
 function overview() {
   const P = sections(DOCS.problem), Hm = sections(DOCS.human), L = DOCS.log || '';
   const ph = Number.isInteger(T.phase) ? T.phase : null;
-  const steps = '<div class="steps">' + PH.map((n, i) => `<span class="${ph === null ? '' : i < ph ? 'done' : i === ph ? 'cur' : ''}">${i}. ${n}</span>`).join('') + '</div>';
+  const SZ = { S: 'S · small (one proposal, light checks)', M: 'M · medium (standard gates)', L: 'L · large (all gates, budgets, full falsification)' };
+  const sizeLine = T.size ? `<p class="sub">Size: <b>${esc(SZ[T.size] || T.size)}</b></p>` : '';
+  const steps = sizeLine + '<div class="steps">' + PH.map((n, i) => `<span class="${ph === null ? '' : i < ph ? 'done' : i === ph ? 'cur' : ''}">${i}. ${n}</span>`).join('') + '</div>';
   const summary = (P._head || '').split('\n').filter(l => l.startsWith('>')).join('\n');
   const pick = k => Object.keys(P).find(x => x.startsWith(k));
   // overview shows only the substance: list items with content and table rows; template prose is dropped

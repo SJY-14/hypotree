@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """hypotree workspace tool. Uses only the Python standard library (3.8+).
 
-  hypotree.py init     <dir> --title "Problem" [--goal "Success in one line"]
+  hypotree.py init     <dir> --title "Problem" [--goal "Success in one line"] [--size S|M|L]
   hypotree.py add      <dir> --id P01 --slug short-name --title "..." [--kind task] [--parent G] [--branch true]
                        [--triage now] [--covers A1,A2]
   hypotree.py validate <dir>
@@ -83,6 +83,7 @@ def cmd_init(a):
     write_new(os.path.join(ws, "HUMAN.md"), fill("HUMAN.md", TITLE=a.title, DATE=today))
     if not os.path.exists(tree_path(ws)):
         tree = {"schema": "hypotree/1", "title": a.title, "goal": goal, "updated": now(),
+                "size": a.size,
                 "phase": 0,
                 "acceptance": [],
                 "nodes": [{"id": "G", "title": goal[:60], "kind": "goal", "status": "doing"}]}
@@ -198,6 +199,10 @@ def check(tree, ws=None):
         for ev in r.get("evidence", []) if ws else []:
             if not re.match(r"^[a-z]+://", ev) and not os.path.exists(os.path.join(ws, ev)):
                 W.append(f"{i}: evidence not found: {ev}")
+    if tree.get("size") not in (None, "S", "M", "L"):
+        E.append("size must be S, M, or L")
+    if tree.get("size") is None:
+        W.append("no size yet (Phase 0: propose S/M/L)")
     ph = tree.get("phase")
     if ph is not None and (not isinstance(ph, int) or not 0 <= ph <= 6):
         E.append("phase must be an integer 0-6 (0 frame, 1 decompose, 2 triage, 3 plan, 4 execute, 5 verify, 6 close)")
@@ -318,7 +323,7 @@ def cmd_status(a):
     c = Counter(n["status"] for n in tree["nodes"])
     live = [n for n in tree["nodes"] if n["status"] not in CLOSED and n.get("triage") != "skip" and n["kind"] != "goal"]
     done = sum(1 for n in live if n["status"] == "done")
-    print(f"{tree.get('title')} - {done}/{len(live)} live nodes done  " + "  ".join(f"{k}={v}" for k, v in sorted(c.items())))
+    print(f"{tree.get('title')} [size {tree.get('size', '?')}, phase {tree.get('phase', '?')}] - {done}/{len(live)} live nodes done  " + "  ".join(f"{k}={v}" for k, v in sorted(c.items())))
     for n in tree["nodes"]:
         if n["status"] in ("doing", "blocked"):
             print(f"  {n['status']:8} {n['id']:6} {n['title']}  {n.get('note', '')}")
@@ -397,6 +402,7 @@ def main():
     ap = argparse.ArgumentParser(prog="hypotree.py", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sp = ap.add_subparsers(dest="cmd", required=True)
     p = sp.add_parser("init"); p.add_argument("dir"); p.add_argument("--title", required=True); p.add_argument("--goal")
+    p.add_argument("--size", choices=["S", "M", "L"], default="M", help="problem size (default M; confirm with the user in Phase 0)")
     p.set_defaults(f=cmd_init)
     p = sp.add_parser("add"); p.add_argument("dir"); p.add_argument("--id", required=True)
     p.add_argument("--slug", required=True); p.add_argument("--title", required=True)
