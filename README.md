@@ -12,10 +12,30 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-fca311" alt="MIT"></a>
 </p>
 
+<p align="center"><b>Solve hard engineering problems with an AI peer engineer: checklist first, split into folders, test the risky guesses, finish with evidence.</b></p>
+
+## TL;DR
+
+**What it does.** You bring a messy problem. The agent works through it with you like a colleague would:
+1. It writes down **how "done" will be proven**, before any work starts.
+2. It **splits** the problem into small pieces, each in its own readable folder, and tells you what it plans to **skip**.
+3. Where the next step depends on an unknown, it adds a **hypothesis that branches**. The result picks the branch, and the dead branch is pruned.
+4. It **finishes** the work, in parallel workers when Orca, herdr, or subagents are available. Every fact must be measured or come from a source someone opened; nothing is invented.
+5. You follow it all in **one offline `TREE.html`**.
+
+**How to use it.**
+```bash
+git clone https://github.com/SJY-14/hypotree ~/.claude/skills/hypotree   # or any Agent Skills folder
+```
+Then tell your agent: *"Use hypotree on: our printed brackets crack at the screw boss."* You answer a few questions and approve the plan. The agent does the rest, and asks again only when a result changes the plan or when it is time to confirm "done".
+
 <p align="center">
-  <b>An agent skill for solving hard engineering problems together with an AI peer engineer.</b><br>
-  Agree on how you'll prove the problem is solved, split it into folders, triage what matters,<br>
-  plan it as a branching tree, finish it with verified facts, and watch progress in a live <code>TREE.html</code>.
+  <img src="docs/concept.svg" alt="The flow (frame, split, triage, plan tree, execute, verify) with human approval points, the workspace files, and a branching plan tree" width="900">
+</p>
+
+<p align="center">
+  <img src="docs/overview.png" alt="Overview tab of TREE.html" width="900"><br>
+  <sub><b>TREE.html → Overview</b>: the problem, status, phase, progress, the "done" checklist, and the key concepts on one page. The <b>Tree</b> tab shows the branching plan.</sub>
 </p>
 
 ---
@@ -46,11 +66,6 @@ hypotree gives an AI agent a fixed way to work **with** you, the way a good coll
 ## See it in action
 
 A complete, real run lives in [`examples/slow-csv-import`](examples/slow-csv-import). A script took **23.86 s**. The obvious guess was "CSV parsing is slow", and the hypothesis tree **rejected** it: parsing was 1.2 % of the time. The tree pruned that branch, and the real cause (a list lookup inside the loop) was fixed in one line. Final time: **0.23 s**, with byte-identical output and every checklist item backed by an evidence file.
-
-<p align="center">
-  <img src="docs/overview.png" alt="Overview tab: status, phase, progress, checklist, key concepts" width="880"><br>
-  <sub><b>Overview</b> tab: the definition, status, phase, progress, checklist, and key concepts on one page</sub>
-</p>
 
 <p align="center">
   <img src="docs/tree.png" alt="Tree tab: hypothesis P01 with verdict false, pruned true-branch, details panel" width="880"><br>
